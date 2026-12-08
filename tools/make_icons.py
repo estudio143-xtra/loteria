@@ -35,5 +35,5 @@ def make(size, ballfrac, rounded):
     if rounded:
         mk = Image.new('L', (S, S), 0); ImageDraw.Draw(mk).rounded_rectangle([0, 0, S - 1, S - 1], radius=int(S * .22), fill=255); img.putalpha(mk)
     return img.resize((size, size), Image.LANCZOS)
-for name, size, frac, rnd in [('icon-192.png', 192, .56, True), ('icon-512.png', 512, .56, True), ('icon-maskable-512.png', 512, .42, False), ('favicon-32.png', 32, .62, True)]:
+for name, size, frac, rnd in [('icon-192.png', 192, .56, True), ('icon-512.png', 512, .56, True), ('icon-maskable-512.png', 512, .42, False), ('favicon-32.png', 32, .62, True), ('apple-touch-icon.png', 180, .52, False)]:
     make(size, frac, rnd).save(os.path.join(OUT, name))
