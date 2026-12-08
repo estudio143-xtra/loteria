@@ -4,7 +4,7 @@ set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 T="$(mktemp -d)"; PORT=8765
 cat > "$T/config.php" <<PHP
-<?php return ['db_driver'=>'sqlite','db_name'=>'$T/t.sqlite','mail_mode'=>'log','mail_log'=>'$T/mail.log','uploads_dir'=>'$T/up','data_dir'=>'$T/data','draw_year'=>2026,'prizes_force_year'=>2026,'prizes_url'=>'http://127.0.0.1:8766/mock_prizes.php?n=','draw_date'=>'2026-12-22','entries_close'=>'2099-01-01 00:00:00'];
+<?php return ['db_driver'=>'sqlite','db_name'=>'$T/t.sqlite','mail_mode'=>'log','mail_log'=>'$T/mail.log','uploads_dir'=>'$T/up','data_dir'=>'$T/data','draw_year'=>2026,'prizes_force_year'=>2026,'prizes_url'=>'http://127.0.0.1:8766/mock_prizes.php?n=','prizes_rtve_url'=>'http://127.0.0.1:8766/mock_rtve.php?b=%05d','draw_date'=>'2026-12-22','entries_close'=>'2099-01-01 00:00:00'];
 PHP
 mkdir -p "$T/data" "$T/up"
 printf 'year,first,second,third\n2020,72897,60589,28296\n' > "$T/data/history.csv"
@@ -75,9 +75,9 @@ chk scan-sin-ocr "$(curl -s -b $J -H 'X-Requested-With: fetch' -F "image=@$ROOT/
 PR=$(c $B?r=prizes)
 chk premios-abierto "$PR" '"open":true'
 chk premio-ganado "$PR" '"number":"33333","state":"won","per_decimo":20,"prize":5'
-chk premio-pendiente "$PR" '"number":"11111","state":"pending"'
+chk premio-rtve-respaldo "$PR" '"number":"11111","state":"won","per_decimo":100'
 chk premio-nada "$PR" '"number":"44444","state":"none"'
-chk premio-total "$PR" '"won":1,"total":5'
+chk premio-total "$PR" '"won":2,"total":105'
 # --- recuperación de contraseña (correo en modo log) ---
 chk forgot-generico "$(c -X POST -d '{"email":"nadie@b.es"}' $B?r=auth/forgot)" 'Si ese correo tiene cuenta'
 chk forgot-sin-correo-no-envia "$(grep -c 'nadie@b.es' $T/mail.log 2>/dev/null || echo 0)" '^0$'
