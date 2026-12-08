@@ -182,13 +182,25 @@ function decimoHtml(t, o = {}) {
 }
 
 /* ---------- Estructura común ---------- */
+function logoSvg() {
+  const small = [0, 1, 2, 3, 4].map(i => `<circle cx="${14 + i * 13}" cy="62" r="5.8" fill="url(#lw)" stroke="#bfb1f2" stroke-width="1.2"/><ellipse cx="${12.6 + i * 13}" cy="60" rx="1.8" ry="1.2" fill="#fff" opacity=".9"/>`).join('');
+  return `<svg class="logo-svg" viewBox="0 0 78 72" role="img" aria-label="Mis décimos"><defs>
+    <radialGradient id="lg" cx=".35" cy=".3" r=".85"><stop offset="0" stop-color="#fff0a8"/><stop offset=".45" stop-color="#f5c542"/><stop offset="1" stop-color="#c98a10"/></radialGradient>
+    <radialGradient id="lw" cx=".35" cy=".3" r=".9"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#ece8fb"/></radialGradient></defs>
+    <ellipse cx="39" cy="50" rx="17" ry="2.4" fill="#6d3df0" opacity=".12"/>
+    <circle cx="39" cy="24" r="22" fill="url(#lg)"/>
+    <circle cx="39" cy="24" r="11.5" fill="#fffaf0" opacity=".95"/>
+    <text x="39" y="29" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-weight="800" font-size="15" fill="#b57a0a">7</text>
+    <ellipse cx="29" cy="11" rx="7" ry="3.6" fill="#fff" opacity=".55" transform="rotate(-30 29 11)"/>
+    ${small}</svg>`;
+}
 const NAV = [['list', 'cards', 'Mis décimos'], ['stats', 'chart', 'Estadísticas'], ['account', 'user', 'Cuenta']];
 function shell(title, sub, inner, { year = false } = {}) {
   const initial = (S.user?.email || '?')[0].toUpperCase();
   const pill = year ? `<button class="yearpill" id="yp" data-value="${S.year}" aria-haspopup="listbox" aria-expanded="false" aria-label="Cambiar de año">${ic('calendar')}${S.year}${ic('chevron')}</button>` : '';
   $app.innerHTML = `<div class="layout">
     <aside class="side">
-      <div class="brand"><div class="logo">${ic('clover')}</div><div><b>Mis décimos</b><small>Lotería de Navidad</small></div></div>
+      <div class="brand" aria-label="Mis décimos">${logoSvg()}</div>
       <button class="btn" data-tab="add" style="margin-bottom:10px">${ic('plus')} Añadir décimo</button>
       ${NAV.map(([k, i, l]) => `<button class="navbtn ${S.tab === k ? 'on' : ''}" data-tab="${k}">${ic(i)}${l}</button>`).join('')}
       <div class="grow"></div><div class="who">${esc(S.user?.email || '')}</div>
@@ -253,7 +265,7 @@ function viewLogin() {
   const L = S.login, reg = L.mode === 'register';
   $app.innerHTML = `<div class="auth">
     <section class="auth-hero">
-      <div class="lg"><div class="logo">${ic('clover')}</div>Mis décimos</div>
+      <div class="lg">${logoSvg()}</div>
       <h1>Tus décimos de Navidad, siempre a mano</h1>
       <p>Guárdalos con una foto o a mano, descubre curiosidades de tus números y compara tu jugada año tras año.</p>
       ${decimoHtml({ number: '22122', series: '012', fraction: '3', amount: 5, draw_year: S.activeYear }, { static: true })}
