@@ -29,7 +29,6 @@ chk sin-sesion-0 "$(c $B?r=tickets)" 'No has iniciado'
 chk login-mal "$(c -X POST -d '{"email":"a@b.es","password":"incorrecta"}' $B?r=auth/login)" 'incorrectos'
 chk login-sin-usuario "$(c -X POST -d '{"email":"nadie@b.es","password":"claveSegura1"}' $B?r=auth/login)" 'incorrectos'
 chk login "$(c -X POST -d '{"email":"a@b.es","password":"claveSegura1"}' $B?r=auth/login)" '"ok":true'
-chk olvido-no-disponible "$(c -X POST -d '{"email":"a@b.es"}' $B?r=auth/forgot)" 'todavía no está disponible'
 chk cambio-pass-mal "$(c -X POST -d '{"current_password":"x","new_password":"nuevaClave22"}' $B?r=account/password)" 'no es correcta'
 chk cambio-pass "$(c -X POST -d '{"current_password":"claveSegura1","new_password":"nuevaClave22"}' $B?r=account/password)" '"ok":true'
 chk login-pass-nueva "$(c -X POST -d '{"email":"a@b.es","password":"nuevaClave22"}' $B?r=auth/login)" '"ok":true'
@@ -79,10 +78,36 @@ chk premio-ganado "$PR" '"number":"33333","state":"won","per_decimo":20,"prize":
 chk premio-pendiente "$PR" '"number":"11111","state":"pending"'
 chk premio-nada "$PR" '"number":"44444","state":"none"'
 chk premio-total "$PR" '"won":1,"total":5'
+# --- recuperación de contraseña (correo en modo log) ---
+chk forgot-generico "$(c -X POST -d '{"email":"nadie@b.es"}' $B?r=auth/forgot)" 'Si ese correo tiene cuenta'
+chk forgot-sin-correo-no-envia "$(grep -c 'nadie@b.es' $T/mail.log 2>/dev/null || echo 0)" '^0$'
+c -X POST -d '{"email":"a@b.es"}' $B?r=auth/forgot >/dev/null
+TOK=$(grep -oE 'reset=[a-f0-9]{64}' $T/mail.log | tail -1 | cut -d= -f2)
+chk forgot-envia-enlace "${#TOK}" '^64$'
+chk reset-token-malo "$(c -X POST -d '{"token":"abc","password":"otraClave123"}' $B?r=auth/reset)" 'no es válido'
+chk reset-pass-corta "$(c -X POST -d "{\"token\":\"$TOK\",\"password\":\"123\"}" $B?r=auth/reset)" 'entre 8 y 72'
+chk reset-ok "$(c -X POST -d "{\"token\":\"$TOK\",\"password\":\"resetClave77\"}" $B?r=auth/reset)" '"ok":true'
+chk reset-reuso "$(c -X POST -d "{\"token\":\"$TOK\",\"password\":\"resetClave88\"}" $B?r=auth/reset)" 'no es válido'
+chk login-tras-reset "$(c -X POST -d '{"email":"a@b.es","password":"resetClave77"}' $B?r=auth/login)" '"ok":true'
+chk mailtest-sin-clave "$(curl -s -o /dev/null -w '%{http_code}' "$B?r=mailtest&to=a@b.es&key=x")" '404'
+# --- envío SMTP real contra un servidor falso ---
+python3 "$ROOT/tests/fake_smtp.py" 2526 "$T/smtp.out" >/dev/null 2>&1 &
+SMTP=$!; sleep 1
+cat > "$T/smtp.php" <<PHP
+<?php return ['db_driver'=>'sqlite','db_name'=>'$T/t.sqlite','mail_mode'=>'smtp','smtp_host'=>'127.0.0.1','smtp_port'=>2526,'smtp_secure'=>'none','smtp_user'=>'usuario','smtp_pass'=>'clave','mail_from'=>'noreply@x.es'];
+PHP
+R=$(LOTERIA_CONFIG="$T/smtp.php" php -r 'define("APP",1); require "'"$ROOT"'/public/lib/core.php"; require "'"$ROOT"'/public/lib/ocr.php"; require "'"$ROOT"'/public/lib/mail.php"; var_dump(send_mail("dest@y.es","Hola ñ","Cuerpo de prueba")); echo mail_error();')
+chk smtp-envio "$R" 'bool(true)'
+chk smtp-rcpt "$(cat $T/smtp.out)" 'RCPT TO:<dest@y.es>'
+chk smtp-cuerpo "$(cat $T/smtp.out)" 'Q3VlcnBvIGRlIHBydWViYQ=='
+sed -i "s/'smtp_pass'=>'clave'/'smtp_pass'=>'mala'/" "$T/smtp.php"
+R=$(LOTERIA_CONFIG="$T/smtp.php" php -r 'define("APP",1); require "'"$ROOT"'/public/lib/core.php"; require "'"$ROOT"'/public/lib/ocr.php"; require "'"$ROOT"'/public/lib/mail.php"; var_dump(send_mail("dest@y.es","x","y")); echo mail_error();')
+chk smtp-credenciales-malas "$R" 'Autenticación SMTP rechazada'
+kill $SMTP 2>/dev/null
 chk logout-2 "$(c -X POST -d '{}' $B?r=auth/logout)" '"ok":true'
 chk sin-sesion "$(c $B?r=tickets)" 'No has iniciado'
 # migración v1 -> v2 sobre una base ya existente
 php -r 'putenv("LOTERIA_CONFIG='"$T"'/config.php"); define("APP",1); require "'"$ROOT"'/public/lib/core.php"; $p=db(); $p->exec("UPDATE app_meta SET v=\"1\" WHERE k=\"schema\""); echo "v1 forzada\n";' >/dev/null
-chk migra-v2 "$(c -X POST -d '{"email":"a@b.es","password":"nuevaClave22"}' $B?r=auth/login)" '"ok":true'
+chk migra-v2 "$(c -X POST -d '{"email":"a@b.es","password":"resetClave77"}' $B?r=auth/login)" '"ok":true'
 kill $SRV $MOCK 2>/dev/null; rm -rf "$T"
 echo "== $ok correctas, $bad fallidas =="; [ $bad -eq 0 ]

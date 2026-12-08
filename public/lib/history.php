@@ -103,7 +103,8 @@ function number_insights(string $n, ?int $excludeUser = null): array {
         $s = db()->prepare('SELECT COUNT(DISTINCT user_id) FROM tickets WHERE number = ? AND draw_year = ?' . ($excludeUser ? ' AND user_id <> ?' : ''));
         $s->execute($excludeUser ? [$n, active_draw()['year'], $excludeUser] : [$n, active_draw()['year']]);
         $c = (int)$s->fetchColumn();
-        if ($c > 0) $add('👥', $c === 1 ? 'Otra persona de la app también juega este número.' : "Otras $c personas de la app también juegan este número.");
+        // k-anonimato: solo se muestra si hay al menos k personas distintas (igual que las estadísticas de comunidad)
+        if ($c >= (int)cfg('min_k')) $add('👥', "Otras $c personas de la app también juegan este número.");
     } catch (Throwable $e) { /* sin comunidad */ }
 
     if (!$out) $add('🍀', 'Un número normal y corriente. ¡Como todos los que han sido Gordo!');

@@ -28,3 +28,8 @@ Desde las 00:00 del día del sorteo y durante 45 días, la lista consulta cada m
 - El importe que devuelve la fuente se divide entre `prizes_divisor` (por defecto 10, es decir, por serie de 10 décimos) y se multiplica por lo jugado / 20. **Hay que confirmarlo el día del sorteo** con un premio real y ajustar `prizes_divisor` si hiciera falta.
 - Respaldo manual: `public/data/premios.json` con `{"24487": 4000000}` (mismo formato que la fuente) tiene prioridad sobre la fuente.
 - Pruebas: `prizes_force_year` y `prizes_url` en la configuración.
+
+## Correo (recuperar contraseña)
+
+Secrets opcionales de GitHub (si no existen, se usa `mail()` de PHP): `MAIL_MODE` (`smtp` | `brevo` | `resend` | `mail` | `log`), `MAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_SECURE` (`tls`|`ssl`|`none`), `MAIL_API_KEY` (Brevo/Resend) y `ADMIN_KEY`.
+Prueba real: `https://loterias.uncutmakers.com/api.php?r=mailtest&to=TU_CORREO&key=ADMIN_KEY`.

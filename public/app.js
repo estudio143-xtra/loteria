@@ -204,7 +204,7 @@ function shell(title, sub, inner, { year = false } = {}) {
   const pill = year ? `<button class="yearpill" id="yp" data-value="${S.year}" aria-haspopup="listbox" aria-expanded="false" aria-label="Cambiar de año">${ic('calendar')}${S.year}${ic('chevron')}</button>` : '';
   $app.innerHTML = `<div class="layout">
     <aside class="side">
-      <div class="brand"><b>¡Suerte!</b></div>
+      <div class="brand"><img class="brand-logo" src="icons/logo-uncut.svg" alt="Uncut Makers"></div>
       <button class="btn" data-tab="add" style="margin-bottom:10px">${ic('plus')} Añadir décimo</button>
       ${NAV.map(([k, i, l]) => `<button class="navbtn ${S.tab === k ? 'on' : ''}" data-tab="${k}">${ic(i)}${l}</button>`).join('')}
       <div class="grow"></div><div class="who">${esc(S.user?.email || '')}</div>
@@ -265,15 +265,54 @@ const pwField = (id, label, auto, ph = '') => `<div class="fld"><label for="${id
   <div class="field has-lead has-trail"><span class="lead">${ic('lock')}</span><input id="${id}" type="password" autocomplete="${auto}" maxlength="72" placeholder="${ph}"></div></div>`;
 
 /* ---------- Acceso ---------- */
-function viewLogin() {
-  const L = S.login, reg = L.mode === 'register';
-  $app.innerHTML = `<div class="auth">
-    <section class="auth-hero">
-      <div class="lg">¡Suerte!</div>
+const authHero = () => `<section class="auth-hero">
+      <div class="lg"><span class="logo-chip"><img src="icons/logo-uncut.svg" alt="Uncut Makers"></span></div>
       <h1>Tus décimos de Navidad, siempre a mano</h1>
       <p>Guárdalos con una foto o a mano, descubre curiosidades de tus números y compara tu jugada año tras año.</p>
       ${decimoHtml({ number: '22122', series: '012', fraction: '3', amount: 5, draw_year: S.activeYear }, { static: true })}
-    </section>
+    </section>`;
+
+/* Recuperar contraseña: pedir enlace y crear una contraseña nueva */
+function viewRecover() {
+  const L = S.login, reset = L.mode === 'reset';
+  $app.innerHTML = `<div class="auth">${authHero()}<section class="auth-panel"><div class="card">
+    <h2>${reset ? 'Crea una contraseña nueva' : 'Recuperar contraseña'}</h2>
+    <p class="muted" style="margin:0">${reset ? 'Elige una contraseña de al menos 8 caracteres.' : 'Escribe tu correo y te enviaremos un enlace para crear una contraseña nueva.'}</p>
+    <form id="f" novalidate>
+      ${reset ? pwField('pw', 'Contraseña nueva', 'new-password') : `<div class="fld"><label for="email">Correo electrónico</label>
+        <div class="field has-lead"><span class="lead">${ic('mail')}</span><input id="email" type="email" inputmode="email" autocomplete="email" value="${esc(L.email)}" placeholder="tucorreo@ejemplo.com"></div></div>`}
+      <div class="err" id="err" role="alert"></div><div class="notice ok hidden" id="okmsg">${ic('check')}<span></span></div>
+      <button class="btn" id="go">${reset ? 'Guardar y entrar' : 'Enviar enlace'}</button>
+    </form>
+    <p class="center" style="margin:10px 0 0"><button class="linkbtn" id="back" type="button">Volver a entrar</button></p>
+  </div></section></div>`;
+  wirePw($app);
+  const err = m => $('#err').textContent = m;
+  $('#back').onclick = () => { S.login = { mode: 'login', email: '' }; history.replaceState(null, '', location.pathname + location.search); render(); };
+  $('#f').onsubmit = async e => {
+    e.preventDefault(); err(''); $('#go').disabled = true;
+    if (reset) {
+      const password = $('#pw').value;
+      if (password.length < 8) { err('La contraseña debe tener al menos 8 caracteres.'); $('#go').disabled = false; return; }
+      const r = await api('auth/reset', { method: 'POST', json: { token: L.token, password } });
+      if (!r.ok) { err(r.error); $('#go').disabled = false; return; }
+      history.replaceState(null, '', location.pathname + location.search);
+      S.user = { email: r.email }; S.login = { mode: 'login', email: '' }; S.tab = 'list'; S.year = S.activeYear; S.tickets = null; S.stats = null;
+      await loadTickets(S.year); render(); toast('Contraseña cambiada'); return;
+    }
+    const email = $('#email').value.trim();
+    if (!email) { err('Introduce tu correo.'); $('#go').disabled = false; return; }
+    const r = await api('auth/forgot', { method: 'POST', json: { email } });
+    if (!r.ok) { err(r.error); $('#go').disabled = false; return; }
+    const m = $('#okmsg'); $('span', m).textContent = r.message; m.classList.remove('hidden');
+  };
+}
+
+function viewLogin() {
+  if (S.login.mode === 'forgot' || S.login.mode === 'reset') return viewRecover();
+  const L = S.login, reg = L.mode === 'register';
+  $app.innerHTML = `<div class="auth">
+    ${authHero()}
     <section class="auth-panel">
       <div class="seg"><button data-m="login" class="${reg ? '' : 'on'}">Entrar</button><button data-m="register" class="${reg ? 'on' : ''}">Crear cuenta</button></div>
       <div class="card">
@@ -285,7 +324,7 @@ function viewLogin() {
           ${pwField('pw', reg ? 'Contraseña <small>(mínimo 8 caracteres)</small>' : 'Contraseña', reg ? 'new-password' : 'current-password')}
           ${reg ? `<label class="check"><input type="checkbox" id="consent">
             <span>Soy mayor de 18 años y acepto la <a href="privacidad.html" target="_blank" rel="noopener">política de privacidad</a> y el <a href="aviso-legal.html" target="_blank" rel="noopener">aviso legal</a>.</span></label>
-            <div class="notice">${ic('info')}<span>Por ahora <b>no se puede recuperar la contraseña</b>. Guárdala bien; podrás cambiarla desde Cuenta.</span></div>` : ''}
+            <div class="notice">${ic('info')}<span>Si olvidas la contraseña, podrás crear una nueva con un enlace que te enviaremos al correo.</span></div>` : ''}
           <div class="err" id="err" role="alert"></div>
           <button class="btn" id="go">${reg ? 'Crear cuenta' : 'Entrar'}</button>
         </form>
@@ -296,7 +335,7 @@ function viewLogin() {
   wirePw($app);
   const err = m => $('#err').textContent = m;
   $$('[data-m]').forEach(b => b.onclick = () => { S.login = { mode: b.dataset.m, email: $('#email').value.trim() }; render(); });
-  if ($('#forgot')) $('#forgot').onclick = async () => { const r = await api('auth/forgot', { method: 'POST', json: { email: $('#email').value.trim() } }); err(r.error || ''); };
+  if ($('#forgot')) $('#forgot').onclick = () => { S.login = { mode: 'forgot', email: $('#email').value.trim() }; render(); };
   $('#f').onsubmit = async e => {
     e.preventDefault(); err('');
     const email = $('#email').value.trim(), password = $('#pw').value;
@@ -958,6 +997,8 @@ function viewAccount() {
   render();
   const [meta, me] = await Promise.all([api('meta'), api('auth/me')]);
   if (!meta.ok) { $app.innerHTML = `<div class="content"><div class="card"><h2>No se pudo cargar la aplicación</h2><p>${esc(meta.error || '')}</p><button class="btn" onclick="location.reload()">Reintentar</button></div></div>`; return; }
+  const mt = location.hash.match(/^#reset=([a-f0-9]{64})$/);
+  if (mt && !me.user) S.login = { mode: 'reset', email: '', token: mt[1] };
   S.meta = meta; S.user = me.user || null; S.year = S.activeYear = meta.draw_year;
   if (S.user) await loadTickets(S.year);
   render();

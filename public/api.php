@@ -4,6 +4,7 @@ require __DIR__ . '/lib/core.php';
 require __DIR__ . '/lib/history.php';
 require __DIR__ . '/lib/ocr.php';
 require __DIR__ . '/lib/prizes.php';
+require __DIR__ . '/lib/mail.php';
 
 mb_internal_encoding('UTF-8');
 $method = $_SERVER['REQUEST_METHOD'];
@@ -75,8 +76,57 @@ try {
         out(['ok' => true, 'email' => $email]);
     }
 
-    case 'POST auth/forgot':
-        fail('La recuperación de contraseña todavía no está disponible. Guarda bien tu contraseña; puedes cambiarla desde Cuenta una vez dentro.', 501);
+    case 'POST auth/forgot': {
+        $b = body();
+        $email = strtolower(trim((string)($b['email'] ?? '')));
+        $generic = ['ok' => true, 'message' => 'Si ese correo tiene cuenta, te hemos enviado un enlace para crear una contraseña nueva. Caduca en 1 hora.'];
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) fail('Introduce un correo válido.');
+        if (!rate_hit('forgot_ip:' . client_key(), 8, 3600)) fail('Demasiados intentos. Prueba de nuevo en un rato.', 429);
+        if (!rate_hit('forgot_mail:' . hash('sha256', $email), 3, 3600)) out($generic); // sin revelar nada
+        $pdo = db();
+        $s = $pdo->prepare('SELECT id FROM users WHERE email = ? AND password_hash <> \'\'');
+        $s->execute([$email]);
+        $uid = (int)$s->fetchColumn();
+        if ($uid) {
+            $tok = bin2hex(random_bytes(32));
+            $pdo->prepare('DELETE FROM password_resets WHERE user_id = ?')->execute([$uid]);
+            $pdo->prepare('INSERT INTO password_resets (user_id, token_hash, expires_at, created_at) VALUES (?,?,?,?)')
+                ->execute([$uid, hash('sha256', $tok), gmdate('Y-m-d H:i:s', time() + 3600), now()]);
+            $link = rtrim((string)cfg('site_url'), '/') . '/#reset=' . $tok;
+            send_mail($email, 'Crea una contraseña nueva', "Hola,\n\nHas pedido crear una contraseña nueva en Mis décimos. Abre este enlace (caduca en 1 hora):\n\n$link\n\nSi no has sido tú, ignora este mensaje: tu contraseña actual sigue igual.\n");
+        }
+        else usleep(random_int(250000, 700000)); // iguala el tiempo de respuesta aunque el correo no exista
+        out($generic);
+    }
+
+    case 'POST auth/reset': {
+        $b = body();
+        $tok = (string)($b['token'] ?? ''); $pw = (string)($b['password'] ?? '');
+        if (!preg_match('/^[a-f0-9]{64}$/', $tok)) fail('El enlace no es válido o ha caducado. Pide uno nuevo.');
+        if (strlen($pw) < 8 || strlen($pw) > 72) fail('La contraseña debe tener entre 8 y 72 caracteres.');
+        if (!rate_hit('reset_ip:' . client_key(), 20, 3600)) fail('Demasiados intentos. Prueba de nuevo en un rato.', 429);
+        $pdo = db();
+        $s = $pdo->prepare('SELECT id, user_id FROM password_resets WHERE token_hash = ? AND expires_at > ?');
+        $s->execute([hash('sha256', $tok), now()]);
+        $r = $s->fetch();
+        if (!$r) fail('El enlace no es válido o ha caducado. Pide uno nuevo.');
+        $pdo->prepare('UPDATE users SET password_hash = ? WHERE id = ?')->execute([password_hash($pw, PASSWORD_DEFAULT), $r['user_id']]);
+        $pdo->prepare('DELETE FROM password_resets WHERE user_id = ?')->execute([$r['user_id']]);
+        $pdo->prepare('DELETE FROM sessions WHERE user_id = ?')->execute([$r['user_id']]);
+        $em = $pdo->prepare('SELECT email FROM users WHERE id = ?'); $em->execute([$r['user_id']]);
+        create_session((int)$r['user_id']);
+        out(['ok' => true, 'email' => $em->fetchColumn()]);
+    }
+
+    /* Prueba de envío de correo: solo con la clave de administración (secret ADMIN_KEY). */
+    case 'GET mailtest': {
+        $key = (string)cfg('admin_key');
+        if ($key === '' || !hash_equals($key, (string)($_GET['key'] ?? ''))) { http_response_code(404); exit; }
+        if (!rate_hit('mailtest', 10, 3600)) fail('Demasiadas pruebas. Espera un rato.', 429);
+        $to = (string)($_GET['to'] ?? '');
+        $ok = send_mail($to, 'Prueba de correo · Mis décimos', "Si lees esto, el envío de correo funciona.\n\nModo: " . cfg('mail_mode') . "\nHora: " . date('c') . "\n");
+        out(['ok' => $ok, 'mode' => cfg('mail_mode'), 'error' => $ok ? null : mail_error()]);
+    }
 
     case 'POST account/password': {
         $u = require_user();
@@ -201,7 +251,7 @@ try {
         $path = $f ? cfg('uploads_dir') . '/' . basename($f) : '';
         if (!$f || !is_file($path)) { http_response_code(404); exit; }
         header('Content-Type: image/jpeg');
-        header('Cache-Control: private, max-age=86400');
+        header('Cache-Control: private, no-store');
         header('Content-Length: ' . filesize($path));
         readfile($path);
         exit;

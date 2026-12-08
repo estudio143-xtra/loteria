@@ -654,3 +654,8 @@ dialog.sheet[open]::backdrop{animation:fadeIn .3s}
 .d-win .i{width:15px;height:15px}
 .decimo.won{box-shadow:0 0 0 2px #f2b429,0 22px 40px -20px rgba(190,130,0,.65)}
 .decimo.won .d-date{margin-right:112px}
+
+.brand-logo{display:block;height:46px;width:auto;max-width:100%}
+@media (min-width:900px){.brand{padding:4px 10px 18px}}
+.logo-chip{display:inline-flex;background:#fff;border-radius:18px;padding:12px 18px;box-shadow:0 14px 30px -16px rgba(40,20,120,.5)}
+.logo-chip img{display:block;height:48px;width:auto}

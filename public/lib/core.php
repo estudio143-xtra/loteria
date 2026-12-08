@@ -2,6 +2,8 @@
 if (!defined('APP')) { http_response_code(403); exit; }
 
 date_default_timezone_set('Europe/Madrid');
+@ini_set('display_errors', '0');
+@ini_set('log_errors', '1');
 
 function cfg(string $k, $d = null) {
     static $c = null;
@@ -13,7 +15,12 @@ function cfg(string $k, $d = null) {
             // 'draw_year', 'draw_date' y 'entries_close' son solo para forzar un sorteo concreto (pruebas).
             // Normalmente se calculan: el sorteo activo es el próximo 22 de diciembre y las altas se cierran ese día a las 08:00 (Europe/Madrid).
             'mail_from' => 'noreply@loterias.uncutmakers.com',
-            'mail_mode' => 'mail',        // mail | log
+            'mail_mode' => 'mail',        // mail | smtp | brevo | resend | log
+            'mail_from_name' => 'Mis décimos',
+            'smtp_host' => '', 'smtp_port' => 587, 'smtp_user' => '', 'smtp_pass' => '', 'smtp_secure' => 'tls', // tls | ssl | none
+            'mail_api_key' => '',
+            'site_url' => 'https://loterias.uncutmakers.com',
+            'admin_key' => '',
             'mail_log' => sys_get_temp_dir() . '/loteria_mail.log',
             'ocr_provider' => 'none',     // none | claude | gemini
             'ocr_key' => '',
@@ -87,7 +94,7 @@ function db(): PDO {
 function migrate(PDO $pdo): void {
     $v = 0;
     try { $v = (int)$pdo->query("SELECT v FROM app_meta WHERE k = 'schema'")->fetchColumn(); } catch (Throwable $e) { /* primera ejecución */ }
-    if ($v >= 4) return;
+    if ($v >= 5) return;
     if ($v < 1) migrate_v1($pdo);
     // v2: acceso con contraseña
     try { $pdo->exec("ALTER TABLE users ADD COLUMN password_hash VARCHAR(255) NOT NULL DEFAULT ''"); } catch (Throwable $e) { /* ya existe */ }
@@ -99,7 +106,10 @@ function migrate(PDO $pdo): void {
     $sqlite = cfg('db_driver') === 'sqlite';
     $tail = $sqlite ? '' : ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
     $pdo->exec("CREATE TABLE IF NOT EXISTS prize_cache (number VARCHAR(5) NOT NULL, draw_year INT NOT NULL, status INT NOT NULL DEFAULT 0, premio DOUBLE NOT NULL DEFAULT 0, pending INT NOT NULL DEFAULT 1, fetched_at BIGINT NOT NULL, PRIMARY KEY (number, draw_year))$tail");
-    $pdo->exec("UPDATE app_meta SET v = '4' WHERE k = 'schema'");
+    // v5: recuperación de contraseña
+    $id5 = $sqlite ? 'INTEGER PRIMARY KEY AUTOINCREMENT' : 'INT UNSIGNED AUTO_INCREMENT PRIMARY KEY';
+    $pdo->exec("CREATE TABLE IF NOT EXISTS password_resets (id $id5, user_id INT NOT NULL, token_hash VARCHAR(64) NOT NULL, expires_at VARCHAR(19) NOT NULL, created_at VARCHAR(19) NOT NULL)$tail");
+    $pdo->exec("UPDATE app_meta SET v = '5' WHERE k = 'schema'");
 }
 
 function migrate_v1(PDO $pdo): void {
@@ -206,17 +216,6 @@ function create_session(int $uid): void {
 }
 
 /* ---------- Correo ---------- */
-function send_mail(string $to, string $subject, string $text): bool {
-    $from = cfg('mail_from');
-    if (cfg('mail_mode') === 'log') {
-        file_put_contents(cfg('mail_log'), "TO: $to\nSUBJECT: $subject\n$text\n---\n", FILE_APPEND);
-        return true;
-    }
-    $headers = "From: Décimos Navidad <$from>\r\nReply-To: $from\r\nMIME-Version: 1.0\r\n"
-        . "Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit\r\n";
-    $subj = '=?UTF-8?B?' . base64_encode($subject) . '?=';
-    return @mail($to, $subj, $text, $headers, '-f' . $from);
-}
 
 /* ---------- Provincias ---------- */
 function provinces(): array {
