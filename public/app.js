@@ -182,17 +182,18 @@ function decimoHtml(t, o = {}) {
 }
 
 /* ---------- Estructura común ---------- */
+const PINCH = `<defs>
+    <radialGradient id="wd" cx=".32" cy=".28" r=".95"><stop offset="0" stop-color="#f0cf9a"/><stop offset=".5" stop-color="#cf9a5a"/><stop offset="1" stop-color="#8f5a2a"/></radialGradient></defs>
+    <circle cx="89" cy="30" r="14.5" fill="url(#wd)"/>
+    <path d="M78 24c6-4 14-3 19 2M77.5 31c8-3 16-2 22 2M79 38c6-2 12-1 17 2" fill="none" stroke="#8f5a2a" stroke-width=".9" stroke-linecap="round" opacity=".55"/>
+    <ellipse cx="83" cy="23.5" rx="4.5" ry="2.6" fill="#fff" opacity=".4" transform="rotate(-30 83 23.5)"/>
+    <path d="M-8 6C26 4 54 12 75.5 23.5" fill="none" stroke="#d99a6b" stroke-width="11.5" stroke-linecap="round"/>
+    <path d="M-8 6C26 4 54 12 75.5 23.5" fill="none" stroke="#f4c9a4" stroke-width="9.5" stroke-linecap="round"/>
+    <path d="M-8 54C26 56 54 48 75.5 36.5" fill="none" stroke="#d99a6b" stroke-width="11.5" stroke-linecap="round"/>
+    <path d="M-8 54C26 56 54 48 75.5 36.5" fill="none" stroke="#f4c9a4" stroke-width="9.5" stroke-linecap="round"/>
+    <ellipse cx="70" cy="21.2" rx="3.4" ry="2" fill="#fbe4d0" transform="rotate(26 70 21.2)"/>`;
 function logoSvg() {
-  const small = [0, 1, 2, 3, 4].map(i => `<circle cx="${14 + i * 13}" cy="62" r="5.8" fill="url(#lw)" stroke="#bfb1f2" stroke-width="1.2"/><ellipse cx="${12.6 + i * 13}" cy="60" rx="1.8" ry="1.2" fill="#fff" opacity=".9"/>`).join('');
-  return `<svg class="logo-svg" viewBox="0 0 78 72" role="img" aria-label="Mis décimos"><defs>
-    <radialGradient id="lg" cx=".35" cy=".3" r=".85"><stop offset="0" stop-color="#fff0a8"/><stop offset=".45" stop-color="#f5c542"/><stop offset="1" stop-color="#c98a10"/></radialGradient>
-    <radialGradient id="lw" cx=".35" cy=".3" r=".9"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#ece8fb"/></radialGradient></defs>
-    <ellipse cx="39" cy="50" rx="17" ry="2.4" fill="#6d3df0" opacity=".12"/>
-    <circle cx="39" cy="24" r="22" fill="url(#lg)"/>
-    <circle cx="39" cy="24" r="11.5" fill="#fffaf0" opacity=".95"/>
-    <text x="39" y="29" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-weight="800" font-size="15" fill="#b57a0a">7</text>
-    <ellipse cx="29" cy="11" rx="7" ry="3.6" fill="#fff" opacity=".55" transform="rotate(-30 29 11)"/>
-    ${small}</svg>`;
+  return `<svg class="logo-svg" viewBox="0 0 108 60" role="img" aria-label="Mis décimos">${PINCH}</svg>`;
 }
 const NAV = [['list', 'cards', 'Mis décimos'], ['stats', 'chart', 'Estadísticas'], ['account', 'user', 'Cuenta']];
 function shell(title, sub, inner, { year = false } = {}) {

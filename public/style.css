@@ -573,3 +573,10 @@ dialog.sheet[open]::backdrop{animation:fadeIn .3s}
 .brand:hover .logo-svg{animation:bob 1.2s ease-in-out infinite}
 .logo-svg{width:104px}
 .logo-svg circle[fill="url(#lw)"]{filter:drop-shadow(0 2px 2px rgba(109,61,240,.35))}
+
+.logo-svg{width:116px;filter:drop-shadow(0 6px 8px rgba(143,90,42,.25))}
+.logo-svg circle[fill="url(#lw)"]{filter:none}
+.brand:hover .logo-svg{animation:none}
+.brand .logo-svg path:nth-of-type(n+2){transition:transform .5s var(--spring)}
+.auth-hero .lg .logo-svg{width:130px}
+.logo-svg{width:158px;margin-left:-4px}.auth-hero .lg .logo-svg{width:170px}
