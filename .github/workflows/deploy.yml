@@ -64,7 +64,7 @@ jobs:
       - name: Comprobar que el sitio responde
         run: |
           for i in 1 2 3 4 5; do
-            R=$(curl -sS --max-time 20 "$SITE_URL/api.php?r=ping" 2>/tmp/curl.err); RC=$?
+            RC=0; R=$(curl -sS --max-time 20 "$SITE_URL/api.php?r=ping" 2>/tmp/curl.err) || RC=$?
             echo "intento $i (curl rc=$RC): $R"
             if [ $RC -eq 6 ]; then
               echo "::warning::El runner de GitHub no resuelve el DNS de $SITE_URL; no se puede verificar desde aquí. El despliegue FTP sí se completó."
