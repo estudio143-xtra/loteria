@@ -90,9 +90,9 @@ function number_insights(string $n, ?int $excludeUser = null): array {
     }
     foreach (['empieza' => substr($n, 0, 4), 'termina' => substr($n, 1, 4)] as $where => $w) {
         $yr = (int)$w;
-        if ($yr >= 1800 && $yr <= (int)cfg('draw_year')) {
+        if ($yr >= 1800 && $yr <= (int)active_draw()['year']) {
             if ($yr === 1812) $add('🏛️', 'Contiene 1812, el año del primer sorteo de Navidad.', 'rare');
-            elseif ($yr === (int)cfg('draw_year')) $add('🗓️', 'Contiene el año del sorteo actual (' . $yr . ').');
+            elseif ($yr === (int)active_draw()['year']) $add('🗓️', 'Contiene el año del sorteo actual (' . $yr . ').');
             else $add('🗓️', "Contiene el año $yr.");
             break;
         }
@@ -101,7 +101,7 @@ function number_insights(string $n, ?int $excludeUser = null): array {
     /* --- Comunidad (agregado y anónimo) --- */
     try {
         $s = db()->prepare('SELECT COUNT(DISTINCT user_id) FROM tickets WHERE number = ? AND draw_year = ?' . ($excludeUser ? ' AND user_id <> ?' : ''));
-        $s->execute($excludeUser ? [$n, cfg('draw_year'), $excludeUser] : [$n, cfg('draw_year')]);
+        $s->execute($excludeUser ? [$n, active_draw()['year'], $excludeUser] : [$n, active_draw()['year']]);
         $c = (int)$s->fetchColumn();
         if ($c > 0) $add('👥', $c === 1 ? 'Otra persona de la app también juega este número.' : "Otras $c personas de la app también juegan este número.");
     } catch (Throwable $e) { /* sin comunidad */ }

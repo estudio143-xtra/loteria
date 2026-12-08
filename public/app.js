@@ -3,7 +3,9 @@
 
 const $app = document.getElementById('app');
 const S = {
-  user: null, meta: null, tickets: null, tab: 'list', stats: null, statsTab: 'mine',
+  user: null, meta: null, tab: 'list',
+  year: 0, activeYear: 0, years: [], tickets: null, ticketsYear: 0,
+  stats: null, statsTab: 'mine', cmp: { a: 0, b: 0, scope: 'mine' }, cmpData: null,
   login: { mode: 'login', email: '' }, add: null, filter: { q: '', chip: 'all' }, muni: {}, locks: 0,
 };
 const eur = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' });
@@ -43,13 +45,17 @@ const ICONS = {
   alert: '<path d="M12 4l9 16H3L12 4zM12 10v4M12 17h.01"/>',
   clover: '<circle cx="9" cy="9" r="3.2"/><circle cx="15" cy="9" r="3.2"/><circle cx="9" cy="15" r="3.2"/><circle cx="15" cy="15" r="3.2"/><path d="M12 12l5 8"/>',
   hash: '<path d="M5 9h14M5 15h14M10 4L8 20M16 4l-2 16"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+  trend: '<path d="M4 17l5-5 4 4 7-8M15 8h5v5"/>',
+  up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
 };
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[n] || ''}</svg>`;
 
 function toast(msg) {
   const t = document.getElementById('toast');
   t.textContent = msg; t.classList.add('show');
-  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2600);
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2800);
 }
 
 async function api(route, { method = 'GET', json, form } = {}) {
@@ -64,6 +70,32 @@ async function api(route, { method = 'GET', json, form } = {}) {
   if (res.status === 401 && S.user) { S.user = null; render(); }
   return data;
 }
+
+/* ---------- Elementos visuales ---------- */
+function bunting() {
+  const cols = ['#d7283a', '#e0a82e', '#0f7a58', '#2a5bd7'];
+  let flags = '';
+  for (let i = 0; i < 22; i++) { const x = i * 30 + 6; flags += `<path d="M${x} 5h24l-12 21z" fill="${cols[i % 4]}" opacity=".92"/>`; }
+  return `<svg class="bunting" viewBox="0 0 660 30" preserveAspectRatio="xMidYMin slice" aria-hidden="true"><path d="M0 5h660" stroke="#d6d9d1" stroke-width="2"/>${flags}</svg>`;
+}
+function emptyArt() {
+  return `<svg class="art" viewBox="0 0 160 110" aria-hidden="true"><g transform="rotate(-9 80 60)"><rect x="20" y="30" width="118" height="62" rx="8" fill="#f1e2bb"/><rect x="20" y="30" width="16" height="62" rx="8" fill="#a91f2a"/></g>
+    <g transform="rotate(5 80 60)"><rect x="24" y="20" width="118" height="62" rx="8" fill="#fbf3dc" stroke="#e0cf9c"/><rect x="24" y="20" width="16" height="62" rx="8" fill="#bd2530"/>
+    ${[0, 1, 2, 3, 4].map(i => `<rect x="${52 + i * 17}" y="40" width="13" height="20" rx="3" fill="#fff" stroke="#c9d3c4"/>`).join('')}</g>
+    <circle cx="14" cy="18" r="4" fill="#e0a82e"/><circle cx="148" cy="30" r="3" fill="#0f7a58"/><circle cx="136" cy="96" r="4" fill="#d7283a"/><circle cx="26" cy="86" r="3" fill="#2a5bd7"/></svg>`;
+}
+function confetti() {
+  if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  const box = document.createElement('div'); box.className = 'confetti';
+  const cols = ['#d7283a', '#e0a82e', '#0f7a58', '#2a5bd7', '#ec4656'];
+  for (let i = 0; i < 70; i++) {
+    const p = document.createElement('i');
+    p.style.cssText = `left:${Math.random() * 100}%;background:${cols[i % cols.length]};animation-duration:${2 + Math.random() * 2}s;animation-delay:${Math.random() * .6}s;transform:rotate(${Math.random() * 360}deg)`;
+    box.appendChild(p);
+  }
+  document.body.appendChild(box); setTimeout(() => box.remove(), 4800);
+}
+const donut = (pct, label, color = 'var(--accent)') => `<div class="donut-w"><div class="donut" style="--p:${pct};--c:${color}"><b>${pct}%</b></div><span>${label}</span></div>`;
 
 /* ---------- Hojas modales y selector propio ---------- */
 function lock(on) { S.locks += on ? 1 : -1; document.documentElement.classList.toggle('lock', S.locks > 0); }
@@ -85,7 +117,6 @@ function confirmSheet(title, text, ok = 'Borrar') {
     d.addEventListener('close', () => res(v));
   });
 }
-
 function pickerHtml(id, label, { value = '', text = '', placeholder = 'Selecciona', disabled = false } = {}) {
   return `<div class="fld"><label>${label}</label><button type="button" class="picker" id="${id}" data-value="${esc(value)}" aria-haspopup="listbox" aria-expanded="false" ${disabled ? 'disabled' : ''}>
     <span class="pv ${text ? '' : 'ph'}">${esc(text || placeholder)}</span>${ic('chevron')}</button></div>`;
@@ -119,24 +150,32 @@ function openPicker(btn, { title, options, onPick, clearLabel }) {
   if (s && matchMedia('(min-width:900px)').matches) s.focus();
 }
 
-/* ---------- Fechas del sorteo ---------- */
-function drawInfo() {
-  const d = new Date(S.meta.draw_date + 'T09:00:00');
+/* ---------- Sorteos y años ---------- */
+function drawInfo(year = S.year) {
+  const active = year === S.activeYear;
+  const date = active ? S.meta.draw_date : `${year}-12-22`;
+  const d = new Date(date + 'T09:00:00');
   const days = Math.ceil((d - new Date()) / 86400000);
-  const date = d.toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
+  const dateTxt = d.toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
   let big, text, ringBig, ringSmall = 'días';
-  if (days > 1) { big = `${days} días`; text = 'para el Sorteo de Navidad'; ringBig = days; }
+  if (!active || days < 0) { big = 'Celebrado'; text = `Sorteo de Navidad ${year}`; ringBig = '✓'; ringSmall = ''; }
+  else if (days > 1) { big = `${days} días`; text = 'para el Sorteo de Navidad'; ringBig = days; }
   else if (days === 1) { big = '¡Mañana!'; text = 'es el Sorteo de Navidad'; ringBig = 1; ringSmall = 'día'; }
-  else if (new Date() < d) { big = '¡Hoy!'; text = 'es el Sorteo de Navidad'; ringBig = 0; }
-  else { big = 'Celebrado'; text = 'El sorteo ya se ha jugado'; ringBig = 0; }
-  const p = Math.max(0, Math.min(1, 1 - Math.max(days, 0) / 30));
-  return { days, date, big, text, ringBig, ringSmall, p };
+  else { big = '¡Hoy!'; text = 'es el Sorteo de Navidad'; ringBig = 0; }
+  const p = (!active || days < 0) ? 1 : Math.max(0, Math.min(1, 1 - Math.max(days, 0) / 30));
+  return { days, date: dateTxt, big, text, ringBig, ringSmall, p };
 }
-const drawDateDots = () => { const [y, m, d] = S.meta.draw_date.split('-'); return `${d} · ${m} · ${y}`; };
+const dotsFor = year => year === S.activeYear ? S.meta.draw_date.split('-').reverse().join(' · ') : `22 · 12 · ${year}`;
+const yearOptions = () => (S.years.length ? S.years : [{ year: S.activeYear, n: 0 }]).map(y => ({ v: String(y.year), l: `${y.year}${y.n ? ` · ${y.n} ${y.n === 1 ? 'décimo' : 'décimos'}` : ''}` }));
+function pickYear() {
+  const btn = $('#yp'); if (!btn) return;
+  openPicker(btn, { title: 'Sorteo', options: yearOptions(), onPick: o => { S.year = +o.v; S.tickets = null; S.stats = null; render(); } });
+}
 
 /* ---------- Réplica de décimo ---------- */
 function decimoHtml(t, o = {}) {
   const num = t.number || '';
+  const year = t.draw_year || S.activeYear;
   const digits = [0, 1, 2, 3, 4].map(i => `<span class="dg ${num[i] ? '' : 'e'}">${num[i] || '·'}</span>`).join('');
   const amt = (t.amount !== '' && t.amount != null && !isNaN(+t.amount) && +t.amount > 0) ? +t.amount : null;
   const tags = [];
@@ -147,9 +186,9 @@ function decimoHtml(t, o = {}) {
   if (where) tags.push(`<span class="d-tag">${ic('pin')}${esc(where)}</span>`);
   const attrs = o.static ? '' : `tabindex="0" role="button" data-id="${t.id}" aria-label="Décimo ${esc(num)}"`;
   return `<article class="decimo ${o.lg ? 'lg' : ''} ${o.static ? 'static' : ''}" ${attrs}>
-    <div class="d-stub"><span>Décimo · Navidad ${esc(S.meta.draw_year)}</span></div>
+    <div class="d-stub"><span>Décimo · Navidad ${esc(year)}</span></div>
     <div class="d-body">
-      <div class="d-head"><span class="d-kicker">Sorteo Extraordinario de Navidad</span><span class="d-date">${drawDateDots()}</span></div>
+      <div class="d-head"><span class="d-kicker">Sorteo Extraordinario de Navidad</span><span class="d-date">${dotsFor(year)}</span></div>
       <div class="d-num" aria-label="Número ${esc(num)}">${digits}</div>
       <div class="d-meta"><div><small>Serie</small><b>${esc(t.series || '—')}</b></div><div><small>Fracción</small><b>${esc(t.fraction || '—')}</b></div></div>
       ${amt !== null ? `<div class="d-stamp"><small>Juego</small><b>${eur.format(amt)}</b></div>` : ''}
@@ -159,18 +198,19 @@ function decimoHtml(t, o = {}) {
 
 /* ---------- Estructura común ---------- */
 const NAV = [['list', 'cards', 'Mis décimos'], ['stats', 'chart', 'Estadísticas'], ['account', 'user', 'Cuenta']];
-function shell(title, sub, inner) {
+function shell(title, sub, inner, { year = false } = {}) {
   const initial = (S.user?.email || '?')[0].toUpperCase();
+  const pill = year ? `<button class="yearpill" id="yp" data-value="${S.year}" aria-haspopup="listbox" aria-expanded="false" aria-label="Cambiar de año">${ic('calendar')}${S.year}${ic('chevron')}</button>` : '';
   $app.innerHTML = `<div class="layout">
     <aside class="side">
-      <div class="brand"><div class="logo">${ic('clover')}</div><div><b>Mis décimos</b><small>Navidad ${esc(S.meta.draw_year)}</small></div></div>
+      <div class="brand"><div class="logo">${ic('clover')}</div><div><b>Mis décimos</b><small>Lotería de Navidad</small></div></div>
       <button class="btn" data-tab="add" style="margin-bottom:10px">${ic('plus')} Añadir décimo</button>
       ${NAV.map(([k, i, l]) => `<button class="navbtn ${S.tab === k ? 'on' : ''}" data-tab="${k}">${ic(i)}${l}</button>`).join('')}
       <div class="grow"></div><div class="who">${esc(S.user?.email || '')}</div>
     </aside>
     <div class="main">
       <header class="page-head"><div><h1>${title}</h1>${sub ? `<p class="sub">${sub}</p>` : ''}</div>
-        <button class="avatar" data-tab="account" aria-label="Cuenta">${esc(initial)}</button></header>
+        <div class="acts-r">${pill}<button class="avatar" data-tab="account" aria-label="Cuenta">${esc(initial)}</button></div></header>
       <main class="content">${inner}</main>
     </div>
     <nav class="tabbar" aria-label="Navegación">
@@ -179,9 +219,14 @@ function shell(title, sub, inner) {
       <button class="tab ${S.tab === 'stats' ? 'on' : ''}" data-tab="stats">${ic('chart')}Estadísticas</button>
     </nav></div>`;
   $$('[data-tab]').forEach(b => b.onclick = () => go(b.dataset.tab));
+  if (year) $('#yp').onclick = pickYear;
   window.scrollTo(0, 0);
 }
-function go(tab) { S.tab = tab; if (tab === 'add') S.add = { step: 'choose' }; render(); }
+function go(tab) {
+  S.tab = tab;
+  if (tab === 'add') { S.add = { step: 'choose' }; if (S.year !== S.activeYear) { S.year = S.activeYear; S.tickets = null; S.stats = null; } }
+  render();
+}
 function render() {
   if (!S.meta) { $app.innerHTML = '<div class="spin"></div>'; return; }
   if (!S.user) return viewLogin();
@@ -206,8 +251,8 @@ function viewLogin() {
     <section class="auth-hero">
       <div class="lg"><div class="logo">${ic('clover')}</div>Mis décimos</div>
       <h1>Tus décimos de Navidad, siempre a mano</h1>
-      <p>Guárdalos con una foto o a mano, y descubre curiosidades de tus números y estadísticas de toda la comunidad.</p>
-      ${decimoHtml({ number: '22122', series: '012', fraction: '3', amount: 5 }, { static: true })}
+      <p>Guárdalos con una foto o a mano, descubre curiosidades de tus números y compara tu jugada año tras año.</p>
+      ${decimoHtml({ number: '22122', series: '012', fraction: '3', amount: 5, draw_year: S.activeYear }, { static: true })}
     </section>
     <section class="auth-panel">
       <div class="seg"><button data-m="login" class="${reg ? '' : 'on'}">Entrar</button><button data-m="register" class="${reg ? 'on' : ''}">Crear cuenta</button></div>
@@ -241,38 +286,53 @@ function viewLogin() {
     $('#go').disabled = true;
     const r = await api(reg ? 'auth/register' : 'auth/login', { method: 'POST', json: { email, password, consent: reg ? true : undefined } });
     if (!r.ok) { err(r.error); $('#go').disabled = false; return; }
-    S.user = { email: r.email }; S.login = { mode: 'login', email: '' }; S.tab = 'list'; S.tickets = null; S.stats = null;
-    await loadTickets(); render();
+    S.user = { email: r.email }; S.login = { mode: 'login', email: '' }; S.tab = 'list'; S.year = S.activeYear; S.tickets = null; S.stats = null;
+    await loadTickets(S.year); render();
   };
 }
 
 /* ---------- Mis décimos ---------- */
-async function loadTickets() { const r = await api('tickets'); S.tickets = r.ok ? r.items : []; }
-const kpi = (icon, label, value, foot = '') => `<div class="card kpi"><div class="ico">${ic(icon)}</div><div class="lb">${label}</div><div class="v">${value}</div>${foot ? `<div class="ft">${foot}</div>` : ''}</div>`;
+async function loadTickets(year = S.year) {
+  const r = await api('tickets&year=' + year);
+  if (r.ok) { S.tickets = r.items; S.ticketsYear = r.year; S.years = r.years; S.activeYear = r.active_year; }
+  else { S.tickets = []; S.ticketsYear = year; }
+}
+const kpi = (icon, label, value, foot = '', color = 'g') => `<div class="card kpi ${color}"><div class="ico">${ic(icon)}</div><div class="lb">${label}</div><div class="v">${value}</div>${foot ? `<div class="ft">${foot}</div>` : ''}</div>`;
 
 async function viewList() {
-  if (S.tickets === null) { shell('Mis décimos', drawInfo().date, '<div class="stack"><div class="skel"></div><div class="skel"></div></div>'); await loadTickets(); }
-  const T = S.tickets, di = drawInfo();
+  if (S.tickets === null || S.ticketsYear !== S.year) {
+    shell('Mis décimos', '', '<div class="stack"><div class="skel"></div><div class="skel"></div></div>', { year: true });
+    await loadTickets(S.year);
+  }
+  const T = S.tickets, di = drawInfo(), isActive = S.year === S.activeYear;
   const total = T.reduce((a, t) => a + t.amount, 0);
   const ends = new Set(T.map(t => t.number.slice(-1))).size;
   const gifts = T.filter(t => t.gift_from).length;
+  const others = S.years.filter(y => y.year < S.activeYear && y.n > 0 && y.year !== S.year);
+  const canImport = isActive && S.years.some(y => y.year < S.activeYear && y.n > 0);
   const C = 276.46;
   const body = T.length ? `
     <div class="toolbar"><h2>Tu colección</h2>
-      <div class="field has-lead search"><span class="lead">${ic('search')}</span><input id="q" type="search" inputmode="numeric" placeholder="Buscar número…" value="${esc(S.filter.q)}" aria-label="Buscar número"></div></div>
+      <div class="field has-lead search"><span class="lead">${ic('search')}</span><input id="q" type="search" inputmode="numeric" placeholder="Buscar número…" value="${esc(S.filter.q)}" aria-label="Buscar número"></div>
+      ${canImport ? `<button class="btn sec sm" id="imp">${ic('copy')} Importar de otro año</button>` : ''}</div>
     <div class="chips" id="chips">${[['all', 'Todos'], ['gift', 'Regalados'], ['shared', 'Compartidos'], ['photo', 'Con foto']].map(([k, l]) => `<button class="chip ${S.filter.chip === k ? 'on' : ''}" data-c="${k}">${l}</button>`).join('')}</div>
-    <div class="decimos" id="grid" style="margin-top:16px"></div>` : `
-    <div class="card empty" style="margin-top:14px"><div class="ico">${ic('cards')}</div><b>Aún no has guardado ningún décimo</b>
-      <p>Añade el primero con la cámara o escribiendo el número.</p><button class="btn sm" data-tab="add">${ic('plus')} Añadir décimo</button></div>`;
-  shell('Mis décimos', 'Sorteo de Navidad ' + S.meta.draw_year, `
+    <div class="decimos" id="grid" style="margin-top:18px"></div>` : `
+    <div class="card empty" style="margin-top:14px">${emptyArt()}<b>${isActive ? 'Tu lista de ' + S.year + ' está vacía' : 'No hay décimos en ' + S.year}</b>
+      <p>${isActive ? 'Añade tu primer décimo con la cámara o escribiendo el número.' : 'Aquí no guardaste ningún décimo.'}</p>
+      ${isActive ? `<div class="grid2" style="max-width:420px;margin:0 auto"><button class="btn sm" data-tab="add">${ic('plus')} Añadir décimo</button>
+        ${canImport ? `<button class="btn sec sm" id="imp">${ic('copy')} Importar de otro año</button>` : ''}</div>` : ''}</div>`;
+  shell('Mis décimos', isActive ? 'Sorteo de Navidad ' + S.year : 'Lista de ' + S.year, `
+    ${isActive ? '' : `<div class="banner"><span>Estás viendo la lista de ${S.year}. Los años anteriores solo se pueden consultar o borrar.</span><button class="btn sm green" id="back">Ir a ${S.activeYear}</button></div>`}
     <div class="bento">
-      <section class="card hero span2"><div><span class="pill">${ic('calendar')} ${esc(di.date)}</span><h2>${esc(di.big)}</h2><p>${esc(di.text)}</p></div>
-        <div class="ring" aria-hidden="true"><svg viewBox="0 0 100 100"><circle class="tr" cx="50" cy="50" r="44" fill="none" stroke-width="8"/><circle class="pg" cx="50" cy="50" r="44" fill="none" stroke-width="8" stroke-dasharray="${C}" stroke-dashoffset="${(C * (1 - di.p)).toFixed(1)}"/></svg>
+      <section class="card hero span2">${bunting()}<div><span class="pill">${ic('calendar')} ${esc(di.date)}</span><h2>${esc(di.big)}</h2><p>${esc(di.text)}</p></div>
+        <div class="ring" aria-hidden="true"><svg viewBox="0 0 100 100"><circle class="tr" cx="50" cy="50" r="44" fill="none" stroke-width="9"/><circle class="pg" cx="50" cy="50" r="44" fill="none" stroke-width="9" stroke-dasharray="${C}" stroke-dashoffset="${(C * (1 - di.p)).toFixed(1)}"/></svg>
         <div class="in"><div><b>${di.ringBig}</b><br><small>${di.ringSmall}</small></div></div></div></section>
-      ${kpi('cards', 'Décimos', T.length)}${kpi('wallet', 'Jugado', eur.format(total))}
-      ${kpi('hash', 'Terminaciones', ends, 'distintas')}${kpi('gift', 'Regalados', gifts)}
-    </div>${body}`);
+      ${kpi('cards', 'Décimos', T.length, '', 'g')}${kpi('wallet', 'Jugado', eur.format(total), '', 'y')}
+      ${kpi('hash', 'Terminaciones', ends, 'distintas', 'b')}${kpi('gift', 'Regalados', gifts, '', 'r')}
+    </div>${body}`, { year: true });
   $$('[data-tab="add"]', $('.content')).forEach(b => b.onclick = () => go('add'));
+  if ($('#back')) $('#back').onclick = () => { S.year = S.activeYear; S.tickets = null; S.stats = null; render(); };
+  if ($('#imp')) $('#imp').onclick = openImport;
   if (T.length) {
     const paint = () => {
       const q = S.filter.q.replace(/\D/g, '');
@@ -285,6 +345,46 @@ async function viewList() {
     $('#grid').onclick = e => { const d = e.target.closest('.decimo'); if (d) openTicket(+d.dataset.id); };
     $('#grid').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { const d = e.target.closest('.decimo'); if (d) { e.preventDefault(); openTicket(+d.dataset.id); } } };
   }
+}
+
+/* ---------- Importar la lista de otro año ---------- */
+async function openImport() {
+  const srcYears = S.years.filter(y => y.year < S.activeYear && y.n > 0);
+  if (!srcYears.length) return toast('No tienes décimos de años anteriores.');
+  let from = srcYears[0].year, items = [];
+  const d = openSheet(`
+    <div class="row-between" style="margin-bottom:6px"><h3>Importar a la lista de ${S.activeYear}</h3><button class="x" id="x" aria-label="Cerrar">${ic('x')}</button></div>
+    <p class="muted" style="margin:0 0 12px">Elige de qué año y qué décimos copiar. Se copian número, importe, con quién lo compartes y dónde lo compraste. <b>La serie y la fracción cambian cada año</b>, así que no se copian; tampoco la foto.</p>
+    <div class="chips" id="yc" style="margin-bottom:12px">${srcYears.map(y => `<button class="chip ${y.year === from ? 'on' : ''}" data-y="${y.year}">${y.year} · ${y.n}</button>`).join('')}</div>
+    <label class="check" style="margin:6px 0 10px"><input type="checkbox" id="all" checked><span><b>Seleccionar todos</b></span></label>
+    <div id="il" style="max-height:38dvh;overflow:auto"><div class="spin"></div></div>
+    <div class="err" id="err" role="alert"></div>
+    <button class="btn" id="go">${ic('copy')} Importar</button>`);
+  const upd = () => { const n = $$('#il input:checked', d).length; $('#go', d).innerHTML = `${ic('copy')} Importar ${n} ${n === 1 ? 'décimo' : 'décimos'}`; $('#go', d).disabled = !n; $('#all', d).checked = n === items.length && n > 0; };
+  const load = async () => {
+    $('#il', d).innerHTML = '<div class="spin"></div>';
+    const r = await api('tickets&year=' + from);
+    items = r.ok ? r.items : [];
+    $('#il', d).innerHTML = items.map(t => {
+      const where = [t.locality, t.province_name].filter(Boolean).join(' · ') || t.bought_at || '';
+      return `<label class="imp"><input type="checkbox" value="${t.id}" checked><span class="n">${esc(t.number.slice(0, 2) + ' ' + t.number.slice(2))}</span><span class="m"><b>${eur.format(t.amount)}</b>${esc(where)}</span></label>`;
+    }).join('') || '<p class="muted">No hay décimos.</p>';
+    upd();
+  };
+  $('#x', d).onclick = () => d.close();
+  $('#yc', d).onclick = e => { const b = e.target.closest('.chip'); if (!b) return; from = +b.dataset.y; $$('#yc .chip', d).forEach(c => c.classList.toggle('on', c === b)); load(); };
+  $('#il', d).onchange = upd;
+  $('#all', d).onchange = e => { $$('#il input', d).forEach(i => i.checked = e.target.checked); upd(); };
+  $('#go', d).onclick = async () => {
+    $('#go', d).disabled = true; $('#err', d).textContent = '';
+    const ids = $$('#il input:checked', d).map(i => +i.value);
+    const r = await api('tickets/import', { method: 'POST', json: { from_year: from, ids } });
+    if (!r.ok) { $('#err', d).textContent = r.error; $('#go', d).disabled = false; return; }
+    d.close(); S.year = S.activeYear; S.tickets = null; S.stats = null;
+    toast(`Importados ${r.imported} ${r.imported === 1 ? 'décimo' : 'décimos'}${r.skipped ? ` (${r.skipped} ya estaban)` : ''}`);
+    render();
+  };
+  load();
 }
 
 async function openTicket(id) {
@@ -300,7 +400,7 @@ async function openTicket(id) {
       ${t.gift_from ? `<div>${ic('gift')}<span>Regalo de ${esc(t.gift_from)}</span></div>` : ''}
       ${where ? `<div>${ic('pin')}<span>${esc(where)}</span></div>` : ''}
       ${t.notes ? `<div>${ic('info')}<span>${esc(t.notes)}</span></div>` : ''}
-      <div>${ic('calendar')}<span>Guardado el ${new Date(t.created_at).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })}</span></div>
+      <div>${ic('calendar')}<span>Guardado el ${new Date(t.created_at).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })}${t.method === 'import' ? ' · importado de otro año' : ''}</span></div>
     </div>
     <h3 style="font-size:1rem;margin-top:6px">Curiosidades del número</h3>
     <div id="ins"><div class="spin"></div></div>
@@ -310,7 +410,7 @@ async function openTicket(id) {
   $('#del', d).onclick = async () => {
     if (!await confirmSheet('¿Borrar este décimo?', 'Se eliminará del listado y de las estadísticas. No se puede deshacer.')) return;
     const r = await api('tickets/delete', { method: 'POST', json: { id } });
-    if (r.ok) { d.close(); S.tickets = S.tickets.filter(x => x.id !== id); S.stats = null; toast('Décimo borrado'); render(); } else toast(r.error);
+    if (r.ok) { d.close(); S.tickets = null; S.stats = null; toast('Décimo borrado'); render(); } else toast(r.error);
   };
   const r = await api('insights&number=' + t.number);
   const box = $('#ins', d); if (box) box.innerHTML = r.ok ? insightsHtml(r.insights) : `<p class="err">${esc(r.error)}</p>`;
@@ -324,12 +424,12 @@ function insightsHtml(ins) {
 /* ---------- Añadir ---------- */
 function viewAdd() {
   const A = S.add || (S.add = { step: 'choose' });
-  if (!S.meta.entries_open) return shell('Añadir décimo', '', `<div class="card"><h2>Plazo cerrado</h2><p>Ya no se pueden añadir décimos: el sorteo de Navidad ${S.meta.draw_year} ha comenzado.</p></div>`);
+  if (!S.meta.entries_open) return shell('Añadir décimo', '', `<div class="card"><h2>Plazo cerrado</h2><p>Ya no se pueden añadir décimos a este sorteo.</p></div>`);
   ({ choose: addChoose, scanning: addScanning, rejected: addRejected, form: addForm, done: addDone }[A.step] || addChoose)();
 }
 
 function addChoose() {
-  shell('Añadir décimo', 'Elige cómo quieres registrarlo', `
+  shell('Añadir décimo', `Lista de ${S.activeYear} · elige cómo registrarlo`, `
     <div class="acts">
       <button class="act main" id="cam"><div class="ic">${ic('camera')}</div><div><b>Hacer una foto</b><span class="d">Lee el número y la serie automáticamente</span></div></button>
       <button class="act" id="up"><div class="ic">${ic('image')}</div><div><b>Subir una imagen</b><span class="d">Desde tu galería o un archivo</span></div></button>
@@ -337,7 +437,7 @@ function addChoose() {
     </div>
     <input type="file" id="fcam" accept="image/*" capture="environment" class="hidden">
     <input type="file" id="fup" accept="image/*" class="hidden">
-    <p class="muted center" style="margin-top:20px">Solo décimos del Sorteo Extraordinario de Navidad del ${esc(new Date(S.meta.draw_date + 'T12:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' }))}.</p>`);
+    <p class="muted center" style="margin-top:22px">Solo décimos del Sorteo Extraordinario de Navidad del ${esc(new Date(S.meta.draw_date + 'T12:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' }))}.</p>`);
   $('#cam').onclick = () => $('#fcam').click();
   $('#up').onclick = () => $('#fup').click();
   $('#man').onclick = () => { S.add = { step: 'form', data: {}, manual: true }; render(); };
@@ -375,14 +475,14 @@ async function startScan(file) {
 
 function addScanning() {
   shell('Leyendo el décimo', 'Un momento…', `<div class="card scan"><div class="pulse">${ic('camera')}</div>
-    <b>Reconociendo número y serie</b><p class="muted">Comprobando que es del sorteo de Navidad ${S.meta.draw_year}.</p>
+    <b>Reconociendo número y serie</b><p class="muted">Comprobando que es del sorteo de Navidad ${S.activeYear}.</p>
     <button class="linkbtn" id="man">Pasar a introducción manual</button></div>`);
   $('#man').onclick = () => { S.add = { step: 'form', data: {}, manual: true }; render(); };
 }
 
 function addRejected() {
   shell('Este décimo no vale', '', `<div class="notice bad">${ic('alert')}<span>${esc(S.add.message)}</span></div>
-    <p class="muted">Solo se pueden guardar décimos del Sorteo Extraordinario de Navidad de ${S.meta.draw_year}.</p>
+    <p class="muted">Solo se pueden guardar décimos del Sorteo Extraordinario de Navidad de ${S.activeYear}.</p>
     <div class="stack" style="max-width:420px"><button class="btn" id="again">${ic('camera')} Probar con otra foto</button>
     <button class="btn sec" id="man">${ic('keyboard')} Introducir el número manualmente</button></div>`);
   $('#again').onclick = () => { S.add = { step: 'choose' }; render(); };
@@ -435,7 +535,7 @@ function addForm() {
       </div>
     </form>`);
 
-  const pv = () => $('#pv').innerHTML = decimoHtml({ ...D, province_name: pname(), verified: A.ocrStatus === 'ok' }, { static: true });
+  const pv = () => $('#pv').innerHTML = decimoHtml({ ...D, province_name: pname(), verified: A.ocrStatus === 'ok', draw_year: S.activeYear }, { static: true });
   const read = () => Object.assign(D, {
     number: $('#number').value.replace(/\D/g, ''), series: $('#series').value.replace(/\D/g, ''), fraction: $('#fraction').value.replace(/\D/g, ''),
     shared_with: $('#shared_with').value, gift_from: $('#gift_from').value, bought_at: $('#bought_at').value, notes: $('#notes').value,
@@ -481,7 +581,7 @@ function addForm() {
     if (!r.ok) { $('#err').textContent = r.error; $('#save').disabled = false; return; }
     S.tickets = null; S.stats = null;
     S.add = { step: 'done', ticket: r.ticket, insights: r.insights };
-    render();
+    render(); confetti();
   };
 }
 
@@ -506,20 +606,33 @@ function heat(endings) {
   return `<div class="heat">${[...'0123456789'].map(d => { const n = m.get(d) || 0, p = n ? Math.round(20 + 70 * n / max) : 0;
     return `<div style="--p:${p}%" class="${p > 55 ? 'hi' : ''}"><b>${d}</b><small>${n ? n + (n === 1 ? ' décimo' : ' décimos') : '—'}</small></div>`; }).join('')}</div>`;
 }
+const pct = (a, b) => b ? Math.round(100 * a / b) : 0;
+function statsTabs() {
+  return `<div class="seg" style="max-width:480px">${[['mine', 'Mías'], ['comm', 'Comunidad'], ['cmp', 'Comparar años']].map(([k, l]) => `<button data-s="${k}" class="${S.statsTab === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+}
+function bindStatsTabs() { $$('[data-s]').forEach(b => b.onclick = () => { S.statsTab = b.dataset.s; viewStats(); }); }
+
 async function viewStats() {
-  if (!S.stats) { shell('Estadísticas', '', '<div class="stack"><div class="skel"></div><div class="skel"></div></div>'); const r = await api('stats'); if (!r.ok) return shell('Estadísticas', '', `<p class="err">${esc(r.error)}</p>`); S.stats = r; }
-  const st = S.stats, m = st.mine, c = st.community;
-  const seg = `<div class="seg" style="max-width:420px"><button data-s="mine" class="${S.statsTab === 'mine' ? 'on' : ''}">Mías</button><button data-s="comm" class="${S.statsTab === 'comm' ? 'on' : ''}">Comunidad</button></div>`;
+  if (S.statsTab === 'cmp') return viewCompare();
+  if (!S.stats || S.stats.year !== S.year) {
+    shell('Estadísticas', '', statsTabs() + '<div class="stack"><div class="skel"></div><div class="skel"></div></div>', { year: true }); bindStatsTabs();
+    const r = await api('stats&year=' + S.year);
+    if (!r.ok) return shell('Estadísticas', '', `<p class="err">${esc(r.error)}</p>`, { year: true });
+    S.stats = r;
+  }
+  const st = S.stats, m = st.mine, c = st.community, sm = st.summary.mine;
   let body;
   if (S.statsTab === 'mine') {
-    body = m.n ? `<div class="bento">${kpi('cards', 'Décimos', m.n)}${kpi('wallet', 'Jugado', eur.format(m.total))}</div>
-      <div class="cols2" style="margin-top:14px"><div class="card"><h2>${ic('hash')}Tus terminaciones</h2>${heat(m.endings)}</div>
-      ${m.provinces.length ? `<div class="card"><h2>${ic('pin')}Dónde has comprado</h2>${bars(m.provinces)}</div>` : ''}</div>`
-      : `<div class="card empty"><div class="ico">${ic('chart')}</div><b>Todavía no hay estadísticas</b><p>Añade algún décimo para verlas aquí.</p></div>`;
+    body = m.n ? `<div class="bento">${kpi('cards', 'Décimos', m.n, '', 'g')}${kpi('wallet', 'Jugado', eur.format(m.total), '', 'y')}${kpi('sparkles', 'Importe medio', eur.format(sm.avg), 'por décimo', 'b')}${kpi('pin', 'Provincias', sm.provs, 'distintas', 'r')}</div>
+      <div class="cols2" style="margin-top:14px">
+        <div class="card"><h2>${ic('gift')}Cómo juegas</h2><div class="donuts">${donut(pct(sm.gifts, sm.n), 'Regalados', 'var(--accent)')}${donut(pct(sm.shared, sm.n), 'Compartidos', 'var(--gold)')}</div></div>
+        <div class="card"><h2>${ic('hash')}Tus terminaciones</h2>${heat(m.endings)}</div>
+        ${m.provinces.length ? `<div class="card"><h2>${ic('pin')}Dónde has comprado</h2>${bars(m.provinces)}</div>` : ''}</div>`
+      : `<div class="card empty">${emptyArt()}<b>Todavía no hay estadísticas de ${S.year}</b><p>Añade algún décimo para verlas aquí.</p></div>`;
   } else if (!c.visible) {
-    body = `<div class="card"><h2>${ic('users')}Comunidad</h2><p>Para proteger el anonimato, las estadísticas de la comunidad aparecen cuando hay al menos <b>${c.k} personas</b> con décimos guardados. Ahora hay ${c.users}.</p></div>`;
+    body = `<div class="card"><h2>${ic('users')}Comunidad</h2><p>Para proteger el anonimato, las estadísticas de la comunidad aparecen cuando hay al menos <b>${c.k} personas</b> con décimos guardados en ${S.year}. Ahora hay ${c.users}.</p></div>`;
   } else {
-    body = `<div class="bento">${kpi('users', 'Personas', c.users)}${kpi('cards', 'Décimos', c.tickets)}${kpi('wallet', 'Jugado', eur.format(c.total), 'media ' + eur.format(c.avg))}${kpi('gift', 'Regalados', c.gift_pct + '%', c.shared_pct + '% compartidos')}</div>
+    body = `<div class="bento">${kpi('users', 'Personas', c.users, '', 'g')}${kpi('cards', 'Décimos', c.tickets, '', 'b')}${kpi('wallet', 'Jugado', eur.format(c.total), 'media ' + eur.format(c.avg), 'y')}${kpi('gift', 'Regalados', c.gift_pct + '%', c.shared_pct + '% compartidos', 'r')}</div>
       <div class="cols2" style="margin-top:14px">
         <div class="card"><h2>${ic('hash')}Terminaciones más compradas</h2>${heat(c.endings1)}</div>
         <div class="card"><h2>${ic('sparkles')}Dos últimas cifras</h2>${bars(c.endings2.map(e => ({ t: 'Acaba en ' + e.t, n: +e.n })))}</div>
@@ -528,8 +641,62 @@ async function viewStats() {
         <div class="card"><h2>${ic('pin')}Localidades</h2>${bars(c.localities)}</div></div>
       <p class="muted center" style="margin-top:16px">Datos agregados y anónimos: solo se muestran grupos de al menos ${c.k} personas distintas.</p>`;
   }
-  shell('Estadísticas', 'Sorteo de Navidad ' + S.meta.draw_year, seg + body);
-  $$('[data-s]').forEach(b => b.onclick = () => { S.statsTab = b.dataset.s; viewStats(); });
+  shell('Estadísticas', 'Sorteo de Navidad ' + S.year, statsTabs() + body, { year: true });
+  bindStatsTabs();
+}
+
+/* ---------- Comparar años ---------- */
+const MINE_METRICS = [['n', 'Décimos', 'cards', 'int'], ['total', 'Jugado', 'wallet', 'eur'], ['avg', 'Importe medio', 'sparkles', 'eur'], ['gifts', 'Regalados', 'gift', 'int'],
+  ['shared', 'Compartidos', 'users', 'int'], ['ends', 'Terminaciones distintas', 'hash', 'int'], ['provs', 'Provincias distintas', 'pin', 'int']];
+const COMM_METRICS = [['users', 'Personas', 'users', 'int'], ['n', 'Décimos', 'cards', 'int'], ['total', 'Jugado', 'wallet', 'eur'], ['avg', 'Importe medio', 'sparkles', 'eur'],
+  ['gift_pct', 'Regalados', 'gift', 'pct'], ['shared_pct', 'Compartidos', 'users', 'pct']];
+const fmtV = (k, v) => k === 'eur' ? eur.format(v) : k === 'pct' ? v + '%' : String(v);
+function deltaChip(kind, a, b) {
+  const diff = Math.round((a - b) * 100) / 100;
+  if (!diff) return `<span class="delta">= igual</span>`;
+  const sign = diff > 0 ? '+' : '−', abs = fmtV(kind, Math.abs(diff)).replace(/%$/, kind === 'pct' ? ' pp' : '');
+  const rel = (kind !== 'pct' && b > 0) ? ` · ${diff > 0 ? '+' : '−'}${Math.round(Math.abs(diff) / b * 100)}%` : '';
+  return `<span class="delta ${diff > 0 ? 'up' : 'down'}">${ic(diff > 0 ? 'up' : 'down')}${sign}${abs}${rel}</span>`;
+}
+function cmpRow([key, label, icon, kind], A, B, ya, yb) {
+  const a = +A[key] || 0, b = +B[key] || 0, max = Math.max(a, b, 1);
+  return `<div class="cmp-row"><div class="t"><span>${ic(icon)}${label}</span>${deltaChip(kind, a, b)}</div>
+    <div class="cmp-bars"><div class="cmp-bar a"><span>${ya}</span><div class="tk"><i style="width:${Math.max(a ? 4 : 0, 100 * a / max)}%"></i></div><b>${fmtV(kind, a)}</b></div>
+    <div class="cmp-bar b"><span>${yb}</span><div class="tk"><i style="width:${Math.max(b ? 4 : 0, 100 * b / max)}%"></i></div><b>${fmtV(kind, b)}</b></div></div></div>`;
+}
+async function viewCompare() {
+  const avail = S.years.filter(y => y.n > 0 || y.year === S.activeYear).map(y => y.year);
+  if (!avail.includes(S.cmp.a)) S.cmp.a = avail.includes(S.year) ? S.year : avail[0];
+  if (!avail.includes(S.cmp.b) || S.cmp.b === S.cmp.a) S.cmp.b = avail.find(y => y !== S.cmp.a) || 0;
+  const { a, b } = S.cmp;
+  if (!b) {
+    shell('Estadísticas', 'Comparar años', statsTabs() + `<div class="card empty">${emptyArt()}<b>Aún no hay con qué comparar</b><p>Cuando tengas décimos en dos sorteos distintos podrás ver las diferencias aquí.</p></div>`, { year: false });
+    return bindStatsTabs();
+  }
+  const key = `${a}-${b}`;
+  if (!S.cmpData || S.cmpData.key !== key) {
+    shell('Estadísticas', 'Comparar años', statsTabs() + '<div class="stack"><div class="skel"></div><div class="skel"></div></div>'); bindStatsTabs();
+    const r = await api(`stats&year=${a}&vs=${b}`);
+    if (!r.ok) return shell('Estadísticas', '', `<p class="err">${esc(r.error)}</p>`);
+    S.cmpData = { key, c: r.compare };
+  }
+  const { a: A, b: B } = S.cmpData.c;
+  const scope = S.cmp.scope;
+  let rows;
+  if (scope === 'mine') rows = MINE_METRICS.map(m => cmpRow(m, A.mine, B.mine, a, b)).join('');
+  else if (A.community && B.community) rows = COMM_METRICS.map(m => cmpRow(m, A.community, B.community, a, b)).join('');
+  else rows = `<div class="notice">${ic('info')}<span>Aún no hay suficientes personas de la comunidad en ${A.community ? b : a} para comparar de forma anónima.</span></div>`;
+  const dn = A.mine.n - B.mine.n, dt = Math.round((A.mine.total - B.mine.total) * 100) / 100;
+  const headline = scope === 'mine' && !dn && !dt ? `En ${a} y en ${b} juegas exactamente lo mismo.` : scope === 'mine' ? `En ${a} juegas <b>${Math.abs(dn)} ${Math.abs(dn) === 1 ? 'décimo' : 'décimos'} ${dn >= 0 ? 'más' : 'menos'}</b> y <b>${eur.format(Math.abs(dt))} ${dt >= 0 ? 'más' : 'menos'}</b> que en ${b}.` : `Comparando la comunidad de ${a} con la de ${b}.`;
+  shell('Estadísticas', 'Comparar años', `${statsTabs()}
+    <div class="yrs"><button class="picker" id="ca" data-value="${a}">${a}${ic('chevron')}</button><span class="vs">frente a</span><button class="picker" id="cb" data-value="${b}">${b}${ic('chevron')}</button></div>
+    <div class="seg" style="max-width:300px"><button data-sc="mine" class="${scope === 'mine' ? 'on' : ''}">Mis datos</button><button data-sc="comm" class="${scope === 'comm' ? 'on' : ''}">Comunidad</button></div>
+    <div class="card"><p style="margin:0 0 16px;font-size:1.02rem">${headline}</p><div class="cmp">${rows}</div></div>`);
+  bindStatsTabs();
+  const opts = avail.map(y => ({ v: String(y), l: String(y) }));
+  $('#ca').onclick = e => openPicker(e.currentTarget, { title: 'Año principal', options: opts, onPick: o => { S.cmp.a = +o.v; viewCompare(); } });
+  $('#cb').onclick = e => openPicker(e.currentTarget, { title: 'Comparar con', options: opts, onPick: o => { S.cmp.b = +o.v; viewCompare(); } });
+  $$('[data-sc]').forEach(x => x.onclick = () => { S.cmp.scope = x.dataset.sc; viewCompare(); });
 }
 
 /* ---------- Cuenta ---------- */
@@ -546,7 +713,7 @@ function viewAccount() {
       <div class="stack">
         <div class="card"><h2>${ic('shield')}Privacidad</h2><p class="muted" style="margin-top:0">Consulta cómo tratamos tus datos y las condiciones de uso.</p>
           <p style="margin:0"><a href="privacidad.html" target="_blank" rel="noopener">Política de privacidad</a> · <a href="aviso-legal.html" target="_blank" rel="noopener">Aviso legal</a></p></div>
-        <div class="card"><h2 style="color:var(--bad)">${ic('trash')}Borrar mi cuenta</h2><p class="muted" style="margin-top:0">Elimina tu cuenta, tus décimos y tus fotos de forma definitiva.</p>
+        <div class="card"><h2 style="color:var(--bad)">${ic('trash')}Borrar mi cuenta</h2><p class="muted" style="margin-top:0">Elimina tu cuenta, tus décimos de todos los años y tus fotos de forma definitiva.</p>
           <div class="fld" style="margin-top:0"><div class="field"><input id="conf" type="text" placeholder="Escribe BORRAR para confirmar" autocomplete="off"></div></div>
           <div class="err" id="err" role="alert"></div><button class="btn danger" id="del">Borrar cuenta y datos</button></div>
       </div>
@@ -556,16 +723,16 @@ function viewAccount() {
     const r = await api('account/password', { method: 'POST', json: { current_password: $('#pw0').value, new_password: $('#pw1').value } });
     if (r.ok) { $('#pw0').value = $('#pw1').value = ''; $('#err0').textContent = ''; toast('Contraseña cambiada'); } else $('#err0').textContent = r.error;
   };
-  $('#out').onclick = async () => { await api('auth/logout', { method: 'POST', json: {} }); S.user = null; S.tickets = null; S.stats = null; render(); };
+  $('#out').onclick = async () => { await api('auth/logout', { method: 'POST', json: {} }); S.user = null; S.tickets = null; S.stats = null; S.cmpData = null; render(); };
   $('#exp').onclick = async () => {
     const r = await api('account/export');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' })); a.download = 'mis-datos-decimos.json'; a.click();
   };
   $('#del').onclick = async () => {
     if ($('#conf').value.trim() !== 'BORRAR') return $('#err').textContent = 'Escribe BORRAR para confirmar.';
-    if (!await confirmSheet('¿Borrar tu cuenta?', 'Se eliminarán tu cuenta, tus décimos y tus fotos. No se puede deshacer.', 'Borrar todo')) return;
+    if (!await confirmSheet('¿Borrar tu cuenta?', 'Se eliminarán tu cuenta, tus décimos de todos los años y tus fotos. No se puede deshacer.', 'Borrar todo')) return;
     const r = await api('account/delete', { method: 'POST', json: { confirm: 'BORRAR' } });
-    if (r.ok) { S.user = null; S.tickets = null; S.stats = null; toast('Cuenta borrada'); render(); } else $('#err').textContent = r.error;
+    if (r.ok) { S.user = null; S.tickets = null; S.stats = null; S.cmpData = null; toast('Cuenta borrada'); render(); } else $('#err').textContent = r.error;
   };
 }
 
@@ -574,8 +741,8 @@ function viewAccount() {
   render();
   const [meta, me] = await Promise.all([api('meta'), api('auth/me')]);
   if (!meta.ok) { $app.innerHTML = `<div class="content"><div class="card"><h2>No se pudo cargar la aplicación</h2><p>${esc(meta.error || '')}</p><button class="btn" onclick="location.reload()">Reintentar</button></div></div>`; return; }
-  S.meta = meta; S.user = me.user || null;
-  if (S.user) await loadTickets();
+  S.meta = meta; S.user = me.user || null; S.year = S.activeYear = meta.draw_year;
+  if (S.user) await loadTickets(S.year);
   render();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

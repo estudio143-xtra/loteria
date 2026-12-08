@@ -4,7 +4,7 @@ set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 T="$(mktemp -d)"; PORT=8765
 cat > "$T/config.php" <<PHP
-<?php return ['db_driver'=>'sqlite','db_name'=>'$T/t.sqlite','mail_mode'=>'log','mail_log'=>'$T/mail.log','uploads_dir'=>'$T/up','data_dir'=>'$T/data','entries_close'=>'2099-01-01 00:00:00'];
+<?php return ['db_driver'=>'sqlite','db_name'=>'$T/t.sqlite','mail_mode'=>'log','mail_log'=>'$T/mail.log','uploads_dir'=>'$T/up','data_dir'=>'$T/data','draw_year'=>2026,'draw_date'=>'2026-12-22','entries_close'=>'2099-01-01 00:00:00'];
 PHP
 mkdir -p "$T/data" "$T/up"
 printf 'year,first,second,third\n2020,72897,60589,28296\n' > "$T/data/history.csv"
@@ -46,6 +46,27 @@ chk comunidad-oculta "$(c $B?r=stats)" '"visible":false'
 chk lib-bloqueada "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PORT/lib/core.php)" '403'
 ID=$(c $B?r=tickets | grep -oE '"id":[0-9]+' | head -1 | grep -oE '[0-9]+')
 chk borrar "$(c -X POST -d "{\"id\":$ID}" $B?r=tickets/delete)" '"ok":true'
+# ---- varios años: lista por año, importar y comparar ----
+php -r 'putenv("LOTERIA_CONFIG='"$T"'/config.php"); define("APP",1); require "'"$ROOT"'/public/lib/core.php"; $p=db(); $id=$p->query("SELECT id FROM users LIMIT 1")->fetchColumn(); foreach([["11111",20,""],["22122",10,"Ana"],["33333",5,""]] as $r){ $p->prepare("INSERT INTO tickets (user_id,number,series,fraction,amount,shared_with,gift_from,bought_at,province,locality,notes,method,verified,draw_year,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")->execute([$id,$r[0],"001","2",$r[1],$r[2],"Luis","Bar","28","Getafe","nota","manual",1,2025,gmdate("Y-m-d H:i:s")]); }' >/dev/null
+chk anio-2025 "$(c "$B?r=tickets&year=2025")" '"number":"33333"'
+chk anio-2025-aislado "$(c "$B?r=tickets&year=2025" | grep -c '72897')" '^0$'
+chk anios-lista "$(c $B?r=tickets)" '"years":\[{"year":2026.*{"year":2025,"n":3'
+chk anio-activo "$(c $B?r=tickets)" '"active_year":2026'
+chk import-origen-invalido "$(c -X POST -d '{"from_year":2026}' $B?r=tickets/import)" 'no válido'
+chk import-salta-existente "$(c -X POST -d '{"from_year":2025}' $B?r=tickets/import)" '"imported":2,"skipped":1'
+chk import-repetido "$(c -X POST -d '{"from_year":2025}' $B?r=tickets/import)" '"imported":0,"skipped":3'
+R=$(c "$B?r=tickets&year=2026")
+chk import-copia-lugar "$R" '"number":"11111".*"series":""'
+chk import-sin-regalo "$(echo "$R" | grep -o '"number":"11111"[^}]*')" '"gift_from":""'
+chk import-compartido "$R" '"shared_with":"Ana"'
+chk import-no-toca-origen "$(c "$B?r=tickets&year=2025")" '"gift_from":"Luis"'
+chk import-seleccion "$(c -X POST -d '{"from_year":2025,"ids":[999999]}' $B?r=tickets/import)" '"imported":0'
+chk comparar "$(c "$B?r=stats&year=2026&vs=2025")" '"compare":{"a":{"year":2026.*"b":{"year":2025'
+chk comparar-gastos-b "$(c "$B?r=stats&year=2026&vs=2025")" '"b":{"year":2025,"mine":{"n":3,"total":35'
+chk comparar-comunidad-oculta "$(c "$B?r=stats&year=2026&vs=2025")" '"community":null'
+chk sin-vs-sin-compare "$(c "$B?r=stats&year=2026" | grep -c '"compare"')" '^0$'
+chk altas-en-anio-activo "$(c -X POST -d '{"number":"44444","amount":20}' $B?r=tickets)" '"ok":true'
+chk borrar-otro-anio "$(c -X POST -d "{\"id\":$(c "$B?r=tickets&year=2025" | grep -oE '"id":[0-9]+' | head -1 | grep -oE '[0-9]+')}" $B?r=tickets/delete)" '"ok":true'
 chk export "$(c $B?r=account/export)" 'a@b.es'
 chk scan-sin-ocr "$(curl -s -b $J -H 'X-Requested-With: fetch' -F "image=@$ROOT/public/icons/icon-192.png" $B?r=scan)" 'no está activada'
 chk logout-2 "$(c -X POST -d '{}' $B?r=auth/logout)" '"ok":true'

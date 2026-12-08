@@ -22,8 +22,8 @@ try {
              'curl' => function_exists('curl_init'), 'time' => date('c')]);
 
     case 'GET meta':
-        $open = date('Y-m-d H:i:s') < cfg('entries_close');
-        out(['ok' => true, 'draw_year' => cfg('draw_year'), 'draw_date' => cfg('draw_date'), 'entries_open' => $open,
+        $ad = active_draw();
+        out(['ok' => true, 'draw_year' => $ad['year'], 'draw_date' => $ad['date'], 'entries_open' => entries_open(),
              'ocr' => ocr_enabled(), 'provinces' => array_map(null, array_keys(provinces()), array_values(provinces()))]);
 
     case 'GET municipios':
@@ -131,7 +131,7 @@ try {
     /* ---------- Escaneo de imagen ---------- */
     case 'POST scan': {
         $u = require_user();
-        if (date('Y-m-d H:i:s') >= cfg('entries_close')) fail('El plazo para añadir décimos ha terminado.');
+        if (!entries_open()) fail('El plazo para añadir décimos ha terminado.');
         if (empty($_FILES['image']) || $_FILES['image']['error'] !== UPLOAD_ERR_OK) fail('No se ha recibido la imagen.');
         if ($_FILES['image']['size'] > 8 * 1024 * 1024) fail('La imagen es demasiado grande (máx. 8 MB).');
         $tmp = $_FILES['image']['tmp_name'];
@@ -210,14 +210,23 @@ try {
     /* ---------- Décimos ---------- */
     case 'GET tickets': {
         $u = require_user();
-        $s = db()->prepare('SELECT * FROM tickets WHERE user_id = ? ORDER BY id DESC');
-        $s->execute([$u['id']]);
-        out(['ok' => true, 'items' => array_map('ticket_out', $s->fetchAll())]);
+        $y = year_param('year');
+        $pdo = db();
+        $s = $pdo->prepare('SELECT * FROM tickets WHERE user_id = ? AND draw_year = ? ORDER BY id DESC');
+        $s->execute([$u['id'], $y]);
+        $ys = $pdo->prepare('SELECT draw_year y, COUNT(*) n, COALESCE(SUM(amount),0) total FROM tickets WHERE user_id = ? GROUP BY draw_year');
+        $ys->execute([$u['id']]);
+        $years = [];
+        foreach ($ys->fetchAll() as $r) $years[(int)$r['y']] = ['year' => (int)$r['y'], 'n' => (int)$r['n'], 'total' => (float)$r['total']];
+        $ay = active_draw()['year'];
+        if (!isset($years[$ay])) $years[$ay] = ['year' => $ay, 'n' => 0, 'total' => 0.0];
+        krsort($years);
+        out(['ok' => true, 'year' => $y, 'active_year' => $ay, 'years' => array_values($years), 'items' => array_map('ticket_out', $s->fetchAll())]);
     }
 
     case 'POST tickets': {
         $u = require_user();
-        if (date('Y-m-d H:i:s') >= cfg('entries_close')) fail('El plazo para añadir décimos ha terminado.');
+        if (!entries_open()) fail('El plazo para añadir décimos ha terminado.');
         $b = body();
         $number = preg_replace('/\D/', '', (string)($b['number'] ?? ''));
         if (strlen($number) !== 5) fail('El número debe tener 5 cifras.');
@@ -242,7 +251,7 @@ try {
         $method = ($b['method'] ?? '') === 'scan' ? 'scan' : 'manual';
         $pdo = db();
         $dup = $pdo->prepare('SELECT COUNT(*) FROM tickets WHERE user_id = ? AND draw_year = ? AND number = ? AND series = ? AND fraction = ?');
-        $dup->execute([$u['id'], cfg('draw_year'), $number, $series, $fraction]);
+        $dup->execute([$u['id'], active_draw()['year'], $number, $series, $fraction]);
         if ($dup->fetchColumn() > 0) fail('Ya tienes guardado este décimo' . ($series || $fraction ? ' (misma serie y fracción)' : '') . '.');
 
         $photoId = null; $verified = 0;
@@ -254,7 +263,7 @@ try {
         }
         $pdo->prepare('INSERT INTO tickets (user_id, number, series, fraction, amount, shared_with, gift_from, bought_at, province, locality, notes, photo_id, method, verified, draw_year, created_at)
             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-            ->execute([$u['id'], $number, $series, $fraction, $amount, $shared, $gift, $bought, $prov, $loc, $notes, $photoId, $method, $verified, cfg('draw_year'), now()]);
+            ->execute([$u['id'], $number, $series, $fraction, $amount, $shared, $gift, $bought, $prov, $loc, $notes, $photoId, $method, $verified, active_draw()['year'], now()]);
         $id = (int)$pdo->lastInsertId();
         if ($photoId) $pdo->prepare('UPDATE photos SET attached = 1 WHERE id = ?')->execute([$photoId]);
         $row = $pdo->prepare('SELECT * FROM tickets WHERE id = ?');
@@ -276,6 +285,32 @@ try {
         out(['ok' => true]);
     }
 
+    case 'POST tickets/import': {
+        $u = require_user();
+        if (!entries_open()) fail('El plazo para añadir décimos ha terminado.');
+        $b = body();
+        $ay = active_draw()['year'];
+        $from = (int)($b['from_year'] ?? 0);
+        if ($from < 2000 || $from >= $ay) fail('Año de origen no válido.');
+        $ids = array_map('intval', (array)($b['ids'] ?? []));
+        $pdo = db();
+        $src = $pdo->prepare('SELECT * FROM tickets WHERE user_id = ? AND draw_year = ? ORDER BY id LIMIT 300');
+        $src->execute([$u['id'], $from]);
+        $have = $pdo->prepare('SELECT COUNT(*) FROM tickets WHERE user_id = ? AND draw_year = ? AND number = ?');
+        $ins = $pdo->prepare('INSERT INTO tickets (user_id, number, series, fraction, amount, shared_with, gift_from, bought_at, province, locality, notes, photo_id, method, verified, draw_year, created_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+        $imported = 0; $skipped = 0;
+        foreach ($src->fetchAll() as $t) {
+            if ($ids && !in_array((int)$t['id'], $ids, true)) continue;
+            $have->execute([$u['id'], $ay, $t['number']]);
+            if ($have->fetchColumn() > 0) { $skipped++; continue; }
+            // Se copian número, importe, con quién se comparte y lugar de compra. La serie y la fracción cambian cada año.
+            $ins->execute([$u['id'], $t['number'], '', '', $t['amount'], $t['shared_with'], '', $t['bought_at'], $t['province'], $t['locality'], '', null, 'import', 0, $ay, now()]);
+            $imported++;
+        }
+        out(['ok' => true, 'imported' => $imported, 'skipped' => $skipped]);
+    }
+
     case 'GET insights': {
         $u = require_user();
         $n = preg_replace('/\D/', '', (string)($_GET['number'] ?? ''));
@@ -287,7 +322,8 @@ try {
     case 'GET stats': {
         $u = require_user();
         $pdo = db();
-        $y = (int)cfg('draw_year'); $k = (int)cfg('min_k');
+        $y = year_param('year'); $k = (int)cfg('min_k');
+        $vs = isset($_GET['vs']) ? year_param('vs') : null;
         $q = function (string $sql, array $p = []) use ($pdo) { $s = $pdo->prepare($sql); $s->execute($p); return $s->fetchAll(); };
         $mine = $q('SELECT COUNT(*) n, COALESCE(SUM(amount),0) total FROM tickets WHERE user_id = ? AND draw_year = ?', [$u['id'], $y])[0];
         $mineEnd = $q('SELECT SUBSTR(number,5,1) t, COUNT(*) n FROM tickets WHERE user_id = ? AND draw_year = ? GROUP BY SUBSTR(number,5,1) ORDER BY n DESC, t', [$u['id'], $y]);
@@ -309,8 +345,11 @@ try {
             $comm['localities'] = array_map(fn($r) => ['t' => $r['locality'] . ' (' . ($pn[$r['province']] ?? '') . ')', 'n' => (int)$r['n']],
                 $q("SELECT province, locality, COUNT(*) n FROM tickets WHERE draw_year = ? AND locality <> '' GROUP BY province, locality HAVING COUNT(DISTINCT user_id) >= ? ORDER BY n DESC LIMIT 10", [$y, $k]));
         }
-        out(['ok' => true, 'mine' => ['n' => (int)$mine['n'], 'total' => (float)$mine['total'], 'endings' => $mineEnd,
-            'provinces' => array_map(fn($r) => ['t' => $pn[$r['p']] ?? $r['p'], 'n' => (int)$r['n']], $mineProv)], 'community' => $comm]);
+        $resp = ['ok' => true, 'year' => $y, 'mine' => ['n' => (int)$mine['n'], 'total' => (float)$mine['total'], 'endings' => $mineEnd,
+            'provinces' => array_map(fn($r) => ['t' => $pn[$r['p']] ?? $r['p'], 'n' => (int)$r['n']], $mineProv)], 'community' => $comm];
+        $resp['summary'] = year_summary($u['id'], $y, $k);
+        if ($vs !== null) $resp['compare'] = ['a' => year_summary($u['id'], $y, $k), 'b' => year_summary($u['id'], $vs, $k)];
+        out($resp);
     }
 
     default:
@@ -328,6 +367,35 @@ function ticket_out(array $t): array {
         'amount' => (float)$t['amount'], 'shared_with' => $t['shared_with'], 'gift_from' => $t['gift_from'],
         'bought_at' => $t['bought_at'], 'province' => $t['province'], 'province_name' => $pn[$t['province']] ?? '',
         'locality' => $t['locality'], 'notes' => $t['notes'], 'photo_id' => $t['photo_id'] ? (int)$t['photo_id'] : null,
-        'method' => $t['method'], 'verified' => (bool)$t['verified'], 'created_at' => $t['created_at'] . 'Z',
+        'method' => $t['method'], 'verified' => (bool)$t['verified'], 'draw_year' => (int)$t['draw_year'], 'created_at' => $t['created_at'] . 'Z',
     ];
+}
+
+function year_param(string $key): int {
+    $v = (int)($_GET[$key] ?? 0);
+    return ($v >= 2000 && $v <= 2100) ? $v : active_draw()['year'];
+}
+
+/** Resumen de un año para comparar: lo del usuario y, si hay anonimato suficiente, lo de la comunidad. */
+function year_summary(int $uid, int $y, int $k): array {
+    $pdo = db();
+    $one = function (string $sql, array $p) use ($pdo) { $s = $pdo->prepare($sql); $s->execute($p); return $s->fetch(); };
+    $cols = 'COUNT(*) n, COALESCE(SUM(amount),0) total, COALESCE(AVG(amount),0) avg,
+        COALESCE(SUM(CASE WHEN gift_from <> \'\' THEN 1 ELSE 0 END),0) gifts,
+        COALESCE(SUM(CASE WHEN amount < 20 THEN 1 ELSE 0 END),0) shared,
+        COUNT(DISTINCT SUBSTR(number,5,1)) ends,
+        COUNT(DISTINCT CASE WHEN province <> \'\' THEN province END) provs';
+    $m = $one("SELECT $cols FROM tickets WHERE user_id = ? AND draw_year = ?", [$uid, $y]);
+    $c = $one("SELECT $cols, COUNT(DISTINCT user_id) users FROM tickets WHERE draw_year = ?", [$y]);
+    $num = fn($r) => ['n' => (int)$r['n'], 'total' => round((float)$r['total'], 2), 'avg' => round((float)$r['avg'], 2),
+        'gifts' => (int)$r['gifts'], 'shared' => (int)$r['shared'], 'ends' => (int)$r['ends'], 'provs' => (int)$r['provs']];
+    $out = ['year' => $y, 'mine' => $num($m), 'community' => null];
+    if ((int)$c['users'] >= $k) {
+        $cm = $num($c);
+        $cm['users'] = (int)$c['users'];
+        $cm['gift_pct'] = $cm['n'] ? round(100 * $cm['gifts'] / $cm['n']) : 0;
+        $cm['shared_pct'] = $cm['n'] ? round(100 * $cm['shared'] / $cm['n']) : 0;
+        $out['community'] = $cm;
+    }
+    return $out;
 }

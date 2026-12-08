@@ -67,15 +67,15 @@ function ocr_read(string $jpegPath): ?array {
 
 /** Valida lo leído contra el sorteo en curso. status: ok | unverified | rejected */
 function ocr_validate(array $r): array {
-    $draw = cfg('draw_date');
+    $draw = active_draw()['date'];
     if (in_array($r['lottery'], ['nino', 'jueves', 'sabado', 'otro'], true)) {
         return ['status' => 'rejected', 'message' => 'Este décimo no parece del Sorteo Extraordinario de Navidad.'];
     }
     if ($r['draw_date'] && $r['draw_date'] !== $draw) {
-        return ['status' => 'rejected', 'message' => 'La fecha del décimo (' . date('d/m/Y', strtotime($r['draw_date'])) . ') no es la del sorteo de Navidad de ' . cfg('draw_year') . ' (' . date('d/m/Y', strtotime($draw)) . ').'];
+        return ['status' => 'rejected', 'message' => 'La fecha del décimo (' . date('d/m/Y', strtotime($r['draw_date'])) . ') no es la del sorteo de Navidad de ' . active_draw()['year'] . ' (' . date('d/m/Y', strtotime($draw)) . ').'];
     }
     if ($r['lottery'] === 'navidad' && $r['draw_date'] === $draw && $r['number'] !== null) {
         return ['status' => 'ok', 'message' => null];
     }
-    return ['status' => 'unverified', 'message' => 'No he podido confirmar del todo que sea el sorteo de Navidad ' . cfg('draw_year') . '. Revisa los datos antes de guardar.'];
+    return ['status' => 'unverified', 'message' => 'No he podido confirmar del todo que sea el sorteo de Navidad ' . active_draw()['year'] . '. Revisa los datos antes de guardar.'];
 }

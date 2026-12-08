@@ -10,9 +10,8 @@ function cfg(string $k, $d = null) {
         $user = is_file($f) ? (require $f) : [];
         $c = (is_array($user) ? $user : []) + [
             'db_driver' => 'mysql', 'db_host' => 'localhost', 'db_name' => '', 'db_user' => '', 'db_pass' => '',
-            'draw_year' => 2026,
-            'draw_date' => '2026-12-22',
-            'entries_close' => '2026-12-22 08:00:00', // Europe/Madrid
+            // 'draw_year', 'draw_date' y 'entries_close' son solo para forzar un sorteo concreto (pruebas).
+            // Normalmente se calculan: el sorteo activo es el próximo 22 de diciembre y las altas se cierran ese día a las 08:00 (Europe/Madrid).
             'mail_from' => 'noreply@loterias.uncutmakers.com',
             'mail_mode' => 'mail',        // mail | log
             'mail_log' => sys_get_temp_dir() . '/loteria_mail.log',
@@ -31,6 +30,22 @@ function cfg(string $k, $d = null) {
 }
 
 function now(): string { return gmdate('Y-m-d H:i:s'); }
+
+/* ---------- Sorteos (uno por año) ---------- */
+function draw_info(int $y): array {
+    $forced = (int)cfg('draw_year') === $y;
+    $date = ($forced && cfg('draw_date')) ? cfg('draw_date') : sprintf('%d-12-22', $y);
+    $close = ($forced && cfg('entries_close')) ? cfg('entries_close') : $date . ' 08:00:00';
+    return ['year' => $y, 'date' => $date, 'close' => $close];
+}
+/** Sorteo en el que se pueden añadir décimos: el próximo cuyo plazo no ha cerrado. */
+function active_draw(): array {
+    if (cfg('draw_year')) return draw_info((int)cfg('draw_year'));
+    $y = (int)date('Y');
+    $d = draw_info($y);
+    return date('Y-m-d H:i:s') < $d['close'] ? $d : draw_info($y + 1);
+}
+function entries_open(): bool { return date('Y-m-d H:i:s') < active_draw()['close']; }
 
 function out($data, int $code = 200): void {
     http_response_code($code);
