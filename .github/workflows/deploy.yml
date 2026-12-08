@@ -46,15 +46,6 @@ jobs:
           test -s public/config.php
           echo "Build $BUILD preparado"
 
-      - name: Diagnóstico del certificado FTPS (solo lectura, no envía credenciales)
-        continue-on-error: true
-        env:
-          FTP_HOST: ${{ secrets.UN_FTPHOST }}
-        run: |
-          HOST="${FTP_HOST#ftp://}"; HOST="${HOST#ftps://}"; HOST="${HOST%%/*}"
-          echo | openssl s_client -connect "$HOST:21" -starttls ftp 2>/dev/null \
-            | openssl x509 -noout -subject -ext subjectAltName | tr ',' '\n' | sed 's/^ *//' | grep -viE 'autoconfig|autodiscover|cpanel|cpcal|cpcont|webdisk|webmail|^mail\.|^DNS:mail'
-
       - name: Subir por FTP (FTPS con certificado verificado cuando el servidor lo ofrece)
         env:
           FTP_HOST: ${{ secrets.UN_FTPHOST }}
