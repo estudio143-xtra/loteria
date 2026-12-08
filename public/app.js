@@ -4,13 +4,47 @@
 const $app = document.getElementById('app');
 const S = {
   user: null, meta: null, tickets: null, tab: 'list', stats: null, statsTab: 'mine',
-  login: { mode: 'login', email: '' },
-  add: null,
+  login: { mode: 'login', email: '' }, add: null, filter: { q: '', chip: 'all' }, muni: {}, locks: 0,
 };
 const eur = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' });
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const fmtNum = n => n.slice(0, 2) + ' ' + n.slice(2);
+const norm = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+/* ---------- Iconos (SVG de trazo) ---------- */
+const ICONS = {
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  camera: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/>',
+  image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/>',
+  keyboard: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
+  eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  eyeoff: '<path d="M3 3l18 18"/><path d="M10.6 6.1A10 10 0 0 1 12 6c6.4 0 10 6 10 6a17 17 0 0 1-3.2 3.9M6.6 7.6C3.9 9.3 2 12 2 12s3.6 6 10 6c1.4 0 2.7-.3 3.8-.8"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+  chevron: '<path d="M6 9l6 6 6-6"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  gift: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M5 12v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8"/><path d="M12 8c-1.5-3.5-5-4-5-1.8C7 8 9.5 8 12 8zm0 0c1.5-3.5 5-4 5-1.8C17 8 14.5 8 12 8z"/>',
+  users: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M16 5.2a3 3 0 0 1 0 5.6M18 14.8c1.9.7 3 2.4 3 5.2"/>',
+  pin: '<path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  download: '<path d="M12 4v11M7 11l5 5 5-5M4 20h16"/>',
+  logout: '<path d="M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4M16 8l4 4-4 4M20 12H9"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  shield: '<path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6l8-3z"/><path d="M9 12l2.2 2.2L15 10.5"/>',
+  calendar: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 7l8.5 6 8.5-6"/>',
+  lock: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+  cards: '<rect x="3" y="7" width="14" height="12" rx="2"/><path d="M7 4h12a2 2 0 0 1 2 2v9"/>',
+  chart: '<path d="M5 20V10M12 20V4M19 20v-7"/>',
+  user: '<circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c.8-3.6 3.8-5.5 7.5-5.5s6.7 1.9 7.5 5.5"/>',
+  wallet: '<path d="M4 7a2 2 0 0 1 2-2h11v4"/><path d="M4 7v10a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1H6a2 2 0 0 1-2-2z"/><circle cx="16.5" cy="14" r="1"/>',
+  sparkles: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z"/>',
+  alert: '<path d="M12 4l9 16H3L12 4zM12 10v4M12 17h.01"/>',
+  clover: '<circle cx="9" cy="9" r="3.2"/><circle cx="15" cy="9" r="3.2"/><circle cx="9" cy="15" r="3.2"/><circle cx="15" cy="15" r="3.2"/><path d="M12 12l5 8"/>',
+  hash: '<path d="M5 9h14M5 15h14M10 4L8 20M16 4l-2 16"/>',
+};
+const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[n] || ''}</svg>`;
 
 function toast(msg) {
   const t = document.getElementById('toast');
@@ -31,73 +65,181 @@ async function api(route, { method = 'GET', json, form } = {}) {
   return data;
 }
 
-/* ---------- Utilidades de fecha ---------- */
-function countdown() {
-  if (!S.meta) return '';
+/* ---------- Hojas modales y selector propio ---------- */
+function lock(on) { S.locks += on ? 1 : -1; document.documentElement.classList.toggle('lock', S.locks > 0); }
+function openSheet(html) {
+  const d = document.createElement('dialog'); d.className = 'sheet';
+  d.innerHTML = `<div class="in">${html}</div>`;
+  d.addEventListener('close', () => { lock(false); d.remove(); });
+  d.addEventListener('click', e => { if (e.target === d) d.close(); });
+  document.body.appendChild(d); lock(true); d.showModal();
+  return d;
+}
+function confirmSheet(title, text, ok = 'Borrar') {
+  return new Promise(res => {
+    const d = openSheet(`<h3>${esc(title)}</h3><p class="muted" style="margin:8px 0 18px">${esc(text)}</p>
+      <div class="grid2"><button class="btn sec" id="no">Cancelar</button><button class="btn danger" id="yes">${esc(ok)}</button></div>`);
+    let v = false;
+    $('#yes', d).onclick = () => { v = true; d.close(); };
+    $('#no', d).onclick = () => d.close();
+    d.addEventListener('close', () => res(v));
+  });
+}
+
+function pickerHtml(id, label, { value = '', text = '', placeholder = 'Selecciona', disabled = false } = {}) {
+  return `<div class="fld"><label>${label}</label><button type="button" class="picker" id="${id}" data-value="${esc(value)}" aria-haspopup="listbox" aria-expanded="false" ${disabled ? 'disabled' : ''}>
+    <span class="pv ${text ? '' : 'ph'}">${esc(text || placeholder)}</span>${ic('chevron')}</button></div>`;
+}
+function setPicker(btn, value, text, placeholder) {
+  btn.dataset.value = value;
+  const pv = $('.pv', btn); pv.textContent = text || placeholder; pv.classList.toggle('ph', !text);
+}
+function openPicker(btn, { title, options, onPick, clearLabel }) {
+  btn.setAttribute('aria-expanded', 'true');
+  const cur = btn.dataset.value;
+  const opts = clearLabel ? [{ v: '', l: clearLabel }, ...options] : options;
+  const d = document.createElement('dialog'); d.className = 'sheet';
+  d.innerHTML = `<div class="sh"><h3>${esc(title)}</h3><button type="button" class="x" aria-label="Cerrar">${ic('x')}</button></div>
+    ${opts.length > 10 ? `<div class="sb"><div class="field has-lead"><span class="lead">${ic('search')}</span><input type="search" placeholder="Buscar…" autocomplete="off" aria-label="Buscar"></div></div>` : ''}
+    <div class="list" role="listbox"></div>`;
+  const list = $('.list', d);
+  const paint = q => {
+    const nq = norm(q || '');
+    const idx = opts.map((o, i) => i).filter(i => !nq || norm(opts[i].l).includes(nq));
+    if (nq) idx.sort((a, b) => norm(opts[b].l).startsWith(nq) - norm(opts[a].l).startsWith(nq));
+    list.innerHTML = idx.length ? idx.map(i => `<button type="button" class="opt ${opts[i].v === cur ? 'on' : ''}" role="option" aria-selected="${opts[i].v === cur}" data-i="${i}">${esc(opts[i].l)}${opts[i].v === cur ? ic('check') : ''}</button>`).join('') : '<div class="none">Sin resultados</div>';
+  };
+  list.onclick = e => { const b = e.target.closest('.opt'); if (!b) return; const o = opts[+b.dataset.i]; d.close(); onPick(o); };
+  $('.x', d).onclick = () => d.close();
+  const s = $('input[type=search]', d); if (s) s.oninput = () => paint(s.value);
+  d.addEventListener('close', () => { btn.setAttribute('aria-expanded', 'false'); lock(false); d.remove(); btn.focus(); });
+  d.addEventListener('click', e => { if (e.target === d) d.close(); });
+  document.body.appendChild(d); lock(true); d.showModal(); paint('');
+  const on = $('.opt.on', list); if (on) on.scrollIntoView({ block: 'center' });
+  if (s && matchMedia('(min-width:900px)').matches) s.focus();
+}
+
+/* ---------- Fechas del sorteo ---------- */
+function drawInfo() {
   const d = new Date(S.meta.draw_date + 'T09:00:00');
   const days = Math.ceil((d - new Date()) / 86400000);
-  const dd = d.toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
-  if (days > 1) return `Faltan ${days} días · ${dd}`;
-  if (days === 1) return `¡Mañana es el sorteo! · ${dd}`;
-  if (days === 0 && new Date() < d) return `¡Hoy es el sorteo! · ${dd}`;
-  return `Sorteo celebrado el ${dd}`;
+  const date = d.toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
+  let big, text, ringBig, ringSmall = 'días';
+  if (days > 1) { big = `${days} días`; text = 'para el Sorteo de Navidad'; ringBig = days; }
+  else if (days === 1) { big = '¡Mañana!'; text = 'es el Sorteo de Navidad'; ringBig = 1; ringSmall = 'día'; }
+  else if (new Date() < d) { big = '¡Hoy!'; text = 'es el Sorteo de Navidad'; ringBig = 0; }
+  else { big = 'Celebrado'; text = 'El sorteo ya se ha jugado'; ringBig = 0; }
+  const p = Math.max(0, Math.min(1, 1 - Math.max(days, 0) / 30));
+  return { days, date, big, text, ringBig, ringSmall, p };
+}
+const drawDateDots = () => { const [y, m, d] = S.meta.draw_date.split('-'); return `${d} · ${m} · ${y}`; };
+
+/* ---------- Réplica de décimo ---------- */
+function decimoHtml(t, o = {}) {
+  const num = t.number || '';
+  const digits = [0, 1, 2, 3, 4].map(i => `<span class="dg ${num[i] ? '' : 'e'}">${num[i] || '·'}</span>`).join('');
+  const amt = (t.amount !== '' && t.amount != null && !isNaN(+t.amount) && +t.amount > 0) ? +t.amount : null;
+  const tags = [];
+  if (t.verified) tags.push(`<span class="d-tag ok">${ic('check')}Verificado</span>`);
+  if (t.gift_from) tags.push(`<span class="d-tag">${ic('gift')}${esc(t.gift_from)}</span>`);
+  if (t.shared_with && amt !== null && amt < 20) tags.push(`<span class="d-tag">${ic('users')}${esc(t.shared_with)}</span>`);
+  const where = [t.bought_at, t.locality, t.province_name].filter(Boolean).join(' · ');
+  if (where) tags.push(`<span class="d-tag">${ic('pin')}${esc(where)}</span>`);
+  const attrs = o.static ? '' : `tabindex="0" role="button" data-id="${t.id}" aria-label="Décimo ${esc(num)}"`;
+  return `<article class="decimo ${o.lg ? 'lg' : ''} ${o.static ? 'static' : ''}" ${attrs}>
+    <div class="d-stub"><span>Décimo · Navidad ${esc(S.meta.draw_year)}</span></div>
+    <div class="d-body">
+      <div class="d-head"><span class="d-kicker">Sorteo Extraordinario de Navidad</span><span class="d-date">${drawDateDots()}</span></div>
+      <div class="d-num" aria-label="Número ${esc(num)}">${digits}</div>
+      <div class="d-meta"><div><small>Serie</small><b>${esc(t.series || '—')}</b></div><div><small>Fracción</small><b>${esc(t.fraction || '—')}</b></div></div>
+      ${amt !== null ? `<div class="d-stamp"><small>Juego</small><b>${eur.format(amt)}</b></div>` : ''}
+      <div class="d-tags">${tags.join('')}</div>
+    </div></article>`;
 }
 
 /* ---------- Estructura común ---------- */
-function shell(title, sub, inner, { nav = true } = {}) {
-  const tabs = [['list', '🎟️', 'Mis décimos'], ['add', '＋', 'Añadir'], ['stats', '📊', 'Estadísticas'], ['account', '👤', 'Cuenta']];
-  $app.innerHTML = `
-    <header class="top"><h1>${esc(title)}</h1>${sub ? `<p>${esc(sub)}</p>` : ''}</header>
-    <main class="wrap">${inner}</main>
-    ${nav ? `<nav class="nav">${tabs.map(([k, ic, l]) =>
-      `<button data-tab="${k}" class="${S.tab === k ? 'on' : ''} ${k === 'add' ? 'add' : ''}" aria-label="${l}"><span class="ic">${ic}</span>${k === 'add' ? '' : l}</button>`).join('')}</nav>` : ''}`;
-  $app.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => go(b.dataset.tab));
+const NAV = [['list', 'cards', 'Mis décimos'], ['stats', 'chart', 'Estadísticas'], ['account', 'user', 'Cuenta']];
+function shell(title, sub, inner) {
+  const initial = (S.user?.email || '?')[0].toUpperCase();
+  $app.innerHTML = `<div class="layout">
+    <aside class="side">
+      <div class="brand"><div class="logo">${ic('clover')}</div><div><b>Mis décimos</b><small>Navidad ${esc(S.meta.draw_year)}</small></div></div>
+      <button class="btn" data-tab="add" style="margin-bottom:10px">${ic('plus')} Añadir décimo</button>
+      ${NAV.map(([k, i, l]) => `<button class="navbtn ${S.tab === k ? 'on' : ''}" data-tab="${k}">${ic(i)}${l}</button>`).join('')}
+      <div class="grow"></div><div class="who">${esc(S.user?.email || '')}</div>
+    </aside>
+    <div class="main">
+      <header class="page-head"><div><h1>${title}</h1>${sub ? `<p class="sub">${sub}</p>` : ''}</div>
+        <button class="avatar" data-tab="account" aria-label="Cuenta">${esc(initial)}</button></header>
+      <main class="content">${inner}</main>
+    </div>
+    <nav class="tabbar" aria-label="Navegación">
+      <button class="tab ${S.tab === 'list' ? 'on' : ''}" data-tab="list">${ic('cards')}Décimos</button>
+      <button class="fab" data-tab="add" aria-label="Añadir décimo">${ic('plus')}</button>
+      <button class="tab ${S.tab === 'stats' ? 'on' : ''}" data-tab="stats">${ic('chart')}Estadísticas</button>
+    </nav></div>`;
+  $$('[data-tab]').forEach(b => b.onclick = () => go(b.dataset.tab));
   window.scrollTo(0, 0);
 }
-function go(tab) {
-  S.tab = tab;
-  if (tab === 'add') S.add = { step: 'choose' };
-  render();
-}
-
+function go(tab) { S.tab = tab; if (tab === 'add') S.add = { step: 'choose' }; render(); }
 function render() {
   if (!S.meta) { $app.innerHTML = '<div class="spin"></div>'; return; }
   if (!S.user) return viewLogin();
   ({ list: viewList, add: viewAdd, stats: viewStats, account: viewAccount }[S.tab] || viewList)();
 }
 
+function wirePw(root) {
+  $$('.field input[type=password]', root).forEach(inp => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'trail'; b.setAttribute('aria-label', 'Mostrar contraseña'); b.innerHTML = ic('eye');
+    b.onclick = () => { const show = inp.type === 'password'; inp.type = show ? 'text' : 'password'; b.innerHTML = ic(show ? 'eyeoff' : 'eye'); b.setAttribute('aria-label', show ? 'Ocultar contraseña' : 'Mostrar contraseña'); };
+    inp.parentElement.appendChild(b);
+  });
+}
+const pwField = (id, label, auto, ph = '') => `<div class="fld"><label for="${id}">${label}</label>
+  <div class="field has-lead has-trail"><span class="lead">${ic('lock')}</span><input id="${id}" type="password" autocomplete="${auto}" maxlength="72" placeholder="${ph}"></div></div>`;
+
 /* ---------- Acceso ---------- */
 function viewLogin() {
   const L = S.login, reg = L.mode === 'register';
-  const inner = `
-    <div class="seg"><button data-m="login" class="${reg ? '' : 'on'}">Entrar</button><button data-m="register" class="${reg ? 'on' : ''}">Crear cuenta</button></div>
-    <div class="card">
-      <h2>${reg ? 'Crea tu cuenta' : 'Entra en tu cuenta'}</h2>
-      <form id="f">
-        <label for="email">Correo electrónico</label>
-        <input id="email" type="email" inputmode="email" autocomplete="email" required value="${esc(L.email)}" placeholder="tucorreo@ejemplo.com">
-        <label for="pw">Contraseña ${reg ? '<small>(mínimo 8 caracteres)</small>' : ''}</label>
-        <input id="pw" type="password" autocomplete="${reg ? 'new-password' : 'current-password'}" required minlength="${reg ? 8 : 1}" maxlength="72">
-        <label class="check" style="margin:8px 0 0"><input type="checkbox" id="show"><span>Mostrar contraseña</span></label>
-        ${reg ? `<label class="check"><input type="checkbox" id="consent" required>
-          <span>Soy mayor de 18 años y he leído y acepto la <a href="privacidad.html" target="_blank" rel="noopener">política de privacidad</a> y el <a href="aviso-legal.html" target="_blank" rel="noopener">aviso legal</a>.</span></label>
-          <div class="notice">Por ahora <b>no se puede recuperar la contraseña</b>, así que guárdala bien. Una vez dentro podrás cambiarla desde Cuenta.</div>` : ''}
-        <div class="err" id="err"></div>
-        <button class="btn" id="go">${reg ? 'Crear cuenta' : 'Entrar'}</button>
-      </form>
-      ${reg ? '' : '<p class="center"><button class="linkbtn" id="forgot">¿Has olvidado la contraseña?</button></p>'}
-    </div>`;
-  shell('🎄 Mis décimos', 'Lotería de Navidad ' + S.meta.draw_year, inner + '<p class="legal"><a href="privacidad.html">Privacidad</a> · <a href="aviso-legal.html">Aviso legal</a></p>', { nav: false });
+  $app.innerHTML = `<div class="auth">
+    <section class="auth-hero">
+      <div class="lg"><div class="logo">${ic('clover')}</div>Mis décimos</div>
+      <h1>Tus décimos de Navidad, siempre a mano</h1>
+      <p>Guárdalos con una foto o a mano, y descubre curiosidades de tus números y estadísticas de toda la comunidad.</p>
+      ${decimoHtml({ number: '22122', series: '012', fraction: '3', amount: 5 }, { static: true })}
+    </section>
+    <section class="auth-panel">
+      <div class="seg"><button data-m="login" class="${reg ? '' : 'on'}">Entrar</button><button data-m="register" class="${reg ? 'on' : ''}">Crear cuenta</button></div>
+      <div class="card">
+        <h2>${reg ? 'Crea tu cuenta' : 'Bienvenido de nuevo'}</h2>
+        <p class="muted" style="margin:0">${reg ? 'Solo necesitas un correo y una contraseña.' : 'Entra con tu correo y contraseña.'}</p>
+        <form id="f" novalidate>
+          <div class="fld"><label for="email">Correo electrónico</label>
+            <div class="field has-lead"><span class="lead">${ic('mail')}</span><input id="email" type="email" inputmode="email" autocomplete="email" value="${esc(L.email)}" placeholder="tucorreo@ejemplo.com"></div></div>
+          ${pwField('pw', reg ? 'Contraseña <small>(mínimo 8 caracteres)</small>' : 'Contraseña', reg ? 'new-password' : 'current-password')}
+          ${reg ? `<label class="check"><input type="checkbox" id="consent">
+            <span>Soy mayor de 18 años y acepto la <a href="privacidad.html" target="_blank" rel="noopener">política de privacidad</a> y el <a href="aviso-legal.html" target="_blank" rel="noopener">aviso legal</a>.</span></label>
+            <div class="notice">${ic('info')}<span>Por ahora <b>no se puede recuperar la contraseña</b>. Guárdala bien; podrás cambiarla desde Cuenta.</span></div>` : ''}
+          <div class="err" id="err" role="alert"></div>
+          <button class="btn" id="go">${reg ? 'Crear cuenta' : 'Entrar'}</button>
+        </form>
+        ${reg ? '' : '<p class="center" style="margin:6px 0 0"><button class="linkbtn" id="forgot" type="button">¿Has olvidado la contraseña?</button></p>'}
+      </div>
+      <p class="legal"><a href="privacidad.html">Privacidad</a> · <a href="aviso-legal.html">Aviso legal</a></p>
+    </section></div>`;
+  wirePw($app);
   const err = m => $('#err').textContent = m;
-  $app.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { S.login = { mode: b.dataset.m, email: $('#email').value.trim() }; render(); });
-  $('#show').onchange = e => { $('#pw').type = e.target.checked ? 'text' : 'password'; };
+  $$('[data-m]').forEach(b => b.onclick = () => { S.login = { mode: b.dataset.m, email: $('#email').value.trim() }; render(); });
   if ($('#forgot')) $('#forgot').onclick = async () => { const r = await api('auth/forgot', { method: 'POST', json: { email: $('#email').value.trim() } }); err(r.error || ''); };
   $('#f').onsubmit = async e => {
-    e.preventDefault(); err(''); $('#go').disabled = true;
-    const email = $('#email').value.trim();
-    const json = { email, password: $('#pw').value };
-    if (reg) json.consent = $('#consent').checked;
-    const r = await api(reg ? 'auth/register' : 'auth/login', { method: 'POST', json });
+    e.preventDefault(); err('');
+    const email = $('#email').value.trim(), password = $('#pw').value;
+    if (!email || !password) return err('Introduce tu correo y tu contraseña.');
+    if (reg && password.length < 8) return err('La contraseña debe tener al menos 8 caracteres.');
+    if (reg && !$('#consent').checked) return err('Debes aceptar la política de privacidad para continuar.');
+    $('#go').disabled = true;
+    const r = await api(reg ? 'auth/register' : 'auth/login', { method: 'POST', json: { email, password, consent: reg ? true : undefined } });
     if (!r.ok) { err(r.error); $('#go').disabled = false; return; }
     S.user = { email: r.email }; S.login = { mode: 'login', email: '' }; S.tab = 'list'; S.tickets = null; S.stats = null;
     await loadTickets(); render();
@@ -105,92 +247,97 @@ function viewLogin() {
 }
 
 /* ---------- Mis décimos ---------- */
-async function loadTickets() {
-  const r = await api('tickets');
-  S.tickets = r.ok ? r.items : [];
-}
-
-function ticketCard(t) {
-  const tags = [];
-  if (t.verified) tags.push('<span class="tag ok">✓ Verificado</span>');
-  if (t.gift_from) tags.push(`<span class="tag">🎁 ${esc(t.gift_from)}</span>`);
-  if (t.shared_with) tags.push(`<span class="tag">🤝 ${esc(t.shared_with)}</span>`);
-  const where = [t.bought_at, t.locality, t.province_name].filter(Boolean).join(' · ');
-  if (where) tags.push(`<span class="tag">📍 ${esc(where)}</span>`);
-  return `<article class="card ticket" data-id="${t.id}">
-    <div class="stub"><div class="num">${fmtNum(t.number)}</div>
-      <div class="sf">${t.series ? 'Serie ' + esc(t.series) : ''}${t.series && t.fraction ? ' · ' : ''}${t.fraction ? 'Fracc. ' + esc(t.fraction) : ''}</div></div>
-    <div class="info"><div class="amt">${eur.format(t.amount)}</div><div class="tags">${tags.join('')}</div></div></article>`;
-}
+async function loadTickets() { const r = await api('tickets'); S.tickets = r.ok ? r.items : []; }
+const kpi = (icon, label, value, foot = '') => `<div class="card kpi"><div class="ico">${ic(icon)}</div><div class="lb">${label}</div><div class="v">${value}</div>${foot ? `<div class="ft">${foot}</div>` : ''}</div>`;
 
 async function viewList() {
-  if (S.tickets === null) { shell('Mis décimos', countdown(), '<div class="spin"></div>'); await loadTickets(); }
-  const T = S.tickets;
+  if (S.tickets === null) { shell('Mis décimos', drawInfo().date, '<div class="stack"><div class="skel"></div><div class="skel"></div></div>'); await loadTickets(); }
+  const T = S.tickets, di = drawInfo();
   const total = T.reduce((a, t) => a + t.amount, 0);
-  const inner = T.length ? `
-    <div class="sumbar"><div class="sum"><b>${T.length}</b><span>décimos</span></div>
-      <div class="sum"><b>${eur.format(total).replace(/\s?€/, '')}€</b><span>jugados</span></div>
-      <div class="sum"><b>${new Set(T.map(t => t.number.slice(-1))).size}</b><span>terminaciones</span></div></div>
-    ${T.map(ticketCard).join('')}` : `
-    <div class="empty"><div class="big">🎟️</div><p><b>Aún no has guardado ningún décimo</b></p>
-      <p>Pulsa el botón rojo ＋ para añadir el primero con la cámara o a mano.</p></div>`;
-  shell('Mis décimos', countdown(), inner);
-  $app.querySelectorAll('.ticket').forEach(el => el.onclick = () => openTicket(+el.dataset.id));
+  const ends = new Set(T.map(t => t.number.slice(-1))).size;
+  const gifts = T.filter(t => t.gift_from).length;
+  const C = 276.46;
+  const body = T.length ? `
+    <div class="toolbar"><h2>Tu colección</h2>
+      <div class="field has-lead search"><span class="lead">${ic('search')}</span><input id="q" type="search" inputmode="numeric" placeholder="Buscar número…" value="${esc(S.filter.q)}" aria-label="Buscar número"></div></div>
+    <div class="chips" id="chips">${[['all', 'Todos'], ['gift', 'Regalados'], ['shared', 'Compartidos'], ['photo', 'Con foto']].map(([k, l]) => `<button class="chip ${S.filter.chip === k ? 'on' : ''}" data-c="${k}">${l}</button>`).join('')}</div>
+    <div class="decimos" id="grid" style="margin-top:16px"></div>` : `
+    <div class="card empty" style="margin-top:14px"><div class="ico">${ic('cards')}</div><b>Aún no has guardado ningún décimo</b>
+      <p>Añade el primero con la cámara o escribiendo el número.</p><button class="btn sm" data-tab="add">${ic('plus')} Añadir décimo</button></div>`;
+  shell('Mis décimos', 'Sorteo de Navidad ' + S.meta.draw_year, `
+    <div class="bento">
+      <section class="card hero span2"><div><span class="pill">${ic('calendar')} ${esc(di.date)}</span><h2>${esc(di.big)}</h2><p>${esc(di.text)}</p></div>
+        <div class="ring" aria-hidden="true"><svg viewBox="0 0 100 100"><circle class="tr" cx="50" cy="50" r="44" fill="none" stroke-width="8"/><circle class="pg" cx="50" cy="50" r="44" fill="none" stroke-width="8" stroke-dasharray="${C}" stroke-dashoffset="${(C * (1 - di.p)).toFixed(1)}"/></svg>
+        <div class="in"><div><b>${di.ringBig}</b><br><small>${di.ringSmall}</small></div></div></div></section>
+      ${kpi('cards', 'Décimos', T.length)}${kpi('wallet', 'Jugado', eur.format(total))}
+      ${kpi('hash', 'Terminaciones', ends, 'distintas')}${kpi('gift', 'Regalados', gifts)}
+    </div>${body}`);
+  $$('[data-tab="add"]', $('.content')).forEach(b => b.onclick = () => go('add'));
+  if (T.length) {
+    const paint = () => {
+      const q = S.filter.q.replace(/\D/g, '');
+      const list = T.filter(t => (!q || t.number.includes(q)) && ({ all: true, gift: !!t.gift_from, shared: t.amount < 20, photo: !!t.photo_id }[S.filter.chip]));
+      $('#grid').innerHTML = list.length ? list.map(t => decimoHtml(t)).join('') : `<div class="card empty" style="grid-column:1/-1"><b>Sin resultados</b><p>Prueba con otro filtro.</p></div>`;
+    };
+    paint();
+    $('#q').oninput = e => { S.filter.q = e.target.value; paint(); };
+    $('#chips').onclick = e => { const b = e.target.closest('.chip'); if (!b) return; S.filter.chip = b.dataset.c; $$('#chips .chip').forEach(c => c.classList.toggle('on', c === b)); paint(); };
+    $('#grid').onclick = e => { const d = e.target.closest('.decimo'); if (d) openTicket(+d.dataset.id); };
+    $('#grid').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { const d = e.target.closest('.decimo'); if (d) { e.preventDefault(); openTicket(+d.dataset.id); } } };
+  }
 }
 
 async function openTicket(id) {
   const t = S.tickets.find(x => x.id === id);
   if (!t) return;
-  const dlg = document.createElement('dialog');
-  dlg.innerHTML = `<div class="in">
+  const where = [t.bought_at, t.locality, t.province_name].filter(Boolean).join(' · ');
+  const d = openSheet(`
+    <div class="row-between" style="margin-bottom:14px"><h3>Detalle del décimo</h3><button class="x" id="x" aria-label="Cerrar">${ic('x')}</button></div>
     ${t.photo_id ? `<img class="thumb" alt="Foto del décimo" src="api.php?r=photo&id=${t.photo_id}">` : ''}
-    <div class="center"><div class="bignum">${fmtNum(t.number)}</div>
-    <div class="muted">${t.series ? 'Serie ' + esc(t.series) : ''} ${t.fraction ? '· Fracción ' + esc(t.fraction) : ''}</div></div>
-    <p><b>${eur.format(t.amount)}</b>${t.shared_with ? ' · compartido con ' + esc(t.shared_with) : ''}</p>
-    ${t.gift_from ? `<p>🎁 Regalo de ${esc(t.gift_from)}</p>` : ''}
-    ${t.bought_at || t.locality || t.province_name ? `<p>📍 ${esc([t.bought_at, t.locality, t.province_name].filter(Boolean).join(' · '))}</p>` : ''}
-    ${t.notes ? `<p>📝 ${esc(t.notes)}</p>` : ''}
-    <h2 style="font:700 1rem var(--serif);margin:14px 0 0">Curiosidades del número</h2>
+    ${decimoHtml(t, { lg: true, static: true })}
+    <div class="info">
+      <div>${ic('wallet')}<span>Juegas <b>${eur.format(t.amount)}</b>${t.shared_with ? ' · compartido con ' + esc(t.shared_with) : ''}</span></div>
+      ${t.gift_from ? `<div>${ic('gift')}<span>Regalo de ${esc(t.gift_from)}</span></div>` : ''}
+      ${where ? `<div>${ic('pin')}<span>${esc(where)}</span></div>` : ''}
+      ${t.notes ? `<div>${ic('info')}<span>${esc(t.notes)}</span></div>` : ''}
+      <div>${ic('calendar')}<span>Guardado el ${new Date(t.created_at).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })}</span></div>
+    </div>
+    <h3 style="font-size:1rem;margin-top:6px">Curiosidades del número</h3>
     <div id="ins"><div class="spin"></div></div>
-    <button class="btn sec" id="close" style="margin-top:12px">Cerrar</button>
-    <button class="btn danger" id="del" style="margin-top:10px">Borrar este décimo</button></div>`;
-  document.body.appendChild(dlg); dlg.showModal();
-  dlg.onclose = () => dlg.remove();
-  $('#close', dlg).onclick = () => dlg.close();
-  $('#del', dlg).onclick = async () => {
-    if (!confirm('¿Borrar este décimo? No se puede deshacer ni volver a añadir con otra foto distinta si ya ha pasado el plazo.')) return;
+    <p class="muted center" style="font-size:.78rem">Réplica ilustrativa y no oficial. El único documento válido es tu décimo original.</p>
+    <div class="grid2" style="margin-top:14px"><button class="btn sec" id="close">Cerrar</button><button class="btn danger" id="del">${ic('trash')} Borrar</button></div>`);
+  $('#x', d).onclick = $('#close', d).onclick = () => d.close();
+  $('#del', d).onclick = async () => {
+    if (!await confirmSheet('¿Borrar este décimo?', 'Se eliminará del listado y de las estadísticas. No se puede deshacer.')) return;
     const r = await api('tickets/delete', { method: 'POST', json: { id } });
-    if (r.ok) { dlg.close(); S.tickets = S.tickets.filter(x => x.id !== id); S.stats = null; toast('Décimo borrado'); render(); } else toast(r.error);
+    if (r.ok) { d.close(); S.tickets = S.tickets.filter(x => x.id !== id); S.stats = null; toast('Décimo borrado'); render(); } else toast(r.error);
   };
   const r = await api('insights&number=' + t.number);
-  if ($('#ins', dlg)) $('#ins', dlg).innerHTML = r.ok ? insightsHtml(r.insights) : `<p class="err">${esc(r.error)}</p>`;
+  const box = $('#ins', d); if (box) box.innerHTML = r.ok ? insightsHtml(r.insights) : `<p class="err">${esc(r.error)}</p>`;
 }
 
 function insightsHtml(ins) {
-  const note = ins.history_loaded ? '' : '<p class="muted">El histórico de premios todavía no está cargado; solo se muestran curiosidades del propio número.</p>';
-  return ins.items.map(i => `<div class="ins ${esc(i.kind)}"><div class="i">${i.icon}</div><div class="t">${esc(i.text)}</div></div>`).join('') + note;
+  const note = ins.history_loaded ? '' : '<p class="muted" style="font-size:.82rem">El histórico de premios aún no está cargado: solo se muestran curiosidades del propio número.</p>';
+  return ins.items.map(i => `<div class="ins ${esc(i.kind)}"><div class="e">${i.icon}</div><div class="t">${esc(i.text)}</div></div>`).join('') + note;
 }
 
 /* ---------- Añadir ---------- */
 function viewAdd() {
   const A = S.add || (S.add = { step: 'choose' });
-  if (!S.meta.entries_open) return shell('Añadir décimo', '', '<div class="card"><h2>Plazo cerrado</h2><p>Ya no se pueden añadir décimos: el sorteo de Navidad ' + S.meta.draw_year + ' ha comenzado.</p></div>');
-  if (A.step === 'choose') return addChoose();
-  if (A.step === 'scanning') return addScanning();
-  if (A.step === 'rejected') return addRejected();
-  if (A.step === 'form') return addForm();
-  if (A.step === 'done') return addDone();
+  if (!S.meta.entries_open) return shell('Añadir décimo', '', `<div class="card"><h2>Plazo cerrado</h2><p>Ya no se pueden añadir décimos: el sorteo de Navidad ${S.meta.draw_year} ha comenzado.</p></div>`);
+  ({ choose: addChoose, scanning: addScanning, rejected: addRejected, form: addForm, done: addDone }[A.step] || addChoose)();
 }
 
 function addChoose() {
-  shell('Añadir décimo', 'Sorteo de Navidad ' + S.meta.draw_year, `
-    <div class="modes">
-      <button class="mode" id="cam"><div class="ic">📷</div><div><b>Hacer una foto</b><span class="d">Reconoce el número y la serie automáticamente</span></div></button>
-      <button class="mode" id="up"><div class="ic">🖼️</div><div><b>Subir una imagen</b><span class="d">Desde la galería o un archivo</span></div></button>
-      <button class="mode" id="man"><div class="ic">⌨️</div><div><b>Introducir el número</b><span class="d">Escribe el número a mano (serie y fracción opcionales)</span></div></button>
+  shell('Añadir décimo', 'Elige cómo quieres registrarlo', `
+    <div class="acts">
+      <button class="act main" id="cam"><div class="ic">${ic('camera')}</div><div><b>Hacer una foto</b><span class="d">Lee el número y la serie automáticamente</span></div></button>
+      <button class="act" id="up"><div class="ic">${ic('image')}</div><div><b>Subir una imagen</b><span class="d">Desde tu galería o un archivo</span></div></button>
+      <button class="act" id="man"><div class="ic">${ic('keyboard')}</div><div><b>Escribir el número</b><span class="d">Serie y fracción son opcionales</span></div></button>
     </div>
     <input type="file" id="fcam" accept="image/*" capture="environment" class="hidden">
-    <input type="file" id="fup" accept="image/*" class="hidden">`);
+    <input type="file" id="fup" accept="image/*" class="hidden">
+    <p class="muted center" style="margin-top:20px">Solo décimos del Sorteo Extraordinario de Navidad del ${esc(new Date(S.meta.draw_date + 'T12:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' }))}.</p>`);
   $('#cam').onclick = () => $('#fcam').click();
   $('#up').onclick = () => $('#fup').click();
   $('#man').onclick = () => { S.add = { step: 'form', data: {}, manual: true }; render(); };
@@ -218,99 +365,114 @@ async function startScan(file) {
   const r = await api('scan', { method: 'POST', form: fd });
   if (S.add.token !== token) return; // el usuario pasó a modo manual
   if (!r.ok) { S.add = { step: 'form', data: {}, manual: true, notice: r.error }; return render(); }
-  if (r.status === 'rejected') { S.add = { step: 'rejected', message: r.message, read: r.read }; return render(); }
+  if (r.status === 'rejected') { S.add = { step: 'rejected', message: r.message }; return render(); }
   const rd = r.read || {};
-  S.add = { step: 'form', photoId: r.photo_id, preview: sh.preview, ocrStatus: r.status || null, manual: !r.ocr,
-    notice: r.message, noticeBad: false, data: { number: rd.number || '', series: rd.series || '', fraction: rd.fraction || '' } };
+  S.add = { step: 'form', photoId: r.photo_id, preview: sh.preview, ocrStatus: r.status || null, manual: !r.ocr, notice: r.message,
+    data: { number: rd.number || '', series: rd.series || '', fraction: rd.fraction || '' } };
   if (r.ocr && !rd.number) S.add.notice = 'No he podido leer el número con claridad. Escríbelo tú o prueba con otra foto.';
   render();
 }
 
 function addScanning() {
-  shell('Leyendo el décimo…', '', `<div class="card center"><div class="spin"></div><p>Reconociendo número y serie y comprobando que es del sorteo de Navidad ${S.meta.draw_year}.</p>
+  shell('Leyendo el décimo', 'Un momento…', `<div class="card scan"><div class="pulse">${ic('camera')}</div>
+    <b>Reconociendo número y serie</b><p class="muted">Comprobando que es del sorteo de Navidad ${S.meta.draw_year}.</p>
     <button class="linkbtn" id="man">Pasar a introducción manual</button></div>`);
   $('#man').onclick = () => { S.add = { step: 'form', data: {}, manual: true }; render(); };
 }
 
 function addRejected() {
-  shell('Este décimo no vale', '', `<div class="notice bad">${esc(S.add.message)}</div>
-    <p class="muted">Solo se pueden guardar décimos del Sorteo Extraordinario de Navidad de ${S.meta.draw_year} (${new Date(S.meta.draw_date + 'T12:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })}).</p>
-    <button class="btn" id="again">Probar con otra foto</button>
-    <button class="btn sec" id="man" style="margin-top:10px">Introducir el número manualmente</button>`);
+  shell('Este décimo no vale', '', `<div class="notice bad">${ic('alert')}<span>${esc(S.add.message)}</span></div>
+    <p class="muted">Solo se pueden guardar décimos del Sorteo Extraordinario de Navidad de ${S.meta.draw_year}.</p>
+    <div class="stack" style="max-width:420px"><button class="btn" id="again">${ic('camera')} Probar con otra foto</button>
+    <button class="btn sec" id="man">${ic('keyboard')} Introducir el número manualmente</button></div>`);
   $('#again').onclick = () => { S.add = { step: 'choose' }; render(); };
   $('#man').onclick = () => { S.add = { step: 'form', data: {}, manual: true }; render(); };
 }
 
-async function addForm() {
+async function muni(p) {
+  if (S.muni[p]) return S.muni[p];
+  const r = await api('municipios&p=' + p);
+  return S.muni[p] = (r.ok ? r.items : []);
+}
+
+function addForm() {
   const A = S.add, D = A.data;
-  D.amount ??= 20;
+  D.amount ??= 20; D.province ??= ''; D.locality ??= '';
   const presets = [20, 10, 5, 2];
   const isPreset = presets.includes(+D.amount);
-  const provs = S.meta.provinces;
-  shell('Datos del décimo', A.manual ? 'Introducción manual' : 'Revisa lo leído', `
-    ${A.preview ? `<img class="thumb" alt="Foto" src="${A.preview}">` : ''}
-    ${A.notice ? `<div class="notice ${A.noticeBad ? 'bad' : ''}">${esc(A.notice)}</div>` : ''}
-    <form id="f" class="card" autocomplete="off">
-      <label for="number">Número (5 cifras) *</label>
-      <input id="number" class="bignum" type="text" inputmode="numeric" maxlength="5" pattern="\\d{5}" required placeholder="·····" value="${esc(D.number || '')}">
-      <div class="row"><div><label for="series">Serie <small>(opcional)</small></label><input id="series" type="text" inputmode="numeric" maxlength="3" value="${esc(D.series || '')}"></div>
-        <div><label for="fraction">Fracción <small>(1–10, opcional)</small></label><input id="fraction" type="text" inputmode="numeric" maxlength="2" value="${esc(D.fraction || '')}"></div></div>
-      <label>¿Cuánto juegas? *</label>
-      <div class="chips" id="chips">${presets.map(p => `<button type="button" class="chip ${+D.amount === p && isPreset ? 'on' : ''}" data-v="${p}">${p} €</button>`).join('')}
-        <button type="button" class="chip ${isPreset ? '' : 'on'}" data-v="other">Otro</button></div>
-      <input id="amount" type="text" inputmode="decimal" class="${isPreset ? 'hidden' : ''}" style="margin-top:8px" placeholder="Importe en € (máx. 20)" value="${isPreset ? '' : esc(D.amount)}">
-      <div id="sharedBox" class="${+D.amount < 20 ? '' : 'hidden'}"><label for="shared_with">Compartido con <small>(opcional)</small></label>
-        <input id="shared_with" type="text" maxlength="80" value="${esc(D.shared_with || '')}" placeholder="Ej.: mi hermana, el trabajo…"></div>
-      <label for="gift_from">Regalado por <small>(opcional)</small></label>
-      <input id="gift_from" type="text" maxlength="80" value="${esc(D.gift_from || '')}">
-      <label for="bought_at">Dónde se compró <small>(opcional)</small></label>
-      <input id="bought_at" type="text" maxlength="120" value="${esc(D.bought_at || '')}" placeholder="Administración, bar, web…">
-      <div class="row"><div><label for="province">Provincia <small>(opcional)</small></label>
-        <select id="province"><option value="">—</option>${provs.map(([c, n]) => `<option value="${c}" ${D.province === c ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
-        <div id="locBox" class="hidden"><label for="locality">Localidad <small>(opcional)</small></label><select id="locality"><option value="">—</option></select></div></div>
-      <label for="notes">Observaciones <small>(opcional)</small></label>
-      <textarea id="notes" maxlength="500">${esc(D.notes || '')}</textarea>
-      <div class="notice">Una vez guardado, el décimo no se puede editar (solo borrar).</div>
-      <div class="err" id="err"></div>
-      <button class="btn" id="save">Guardar décimo</button>
-    </form>
-    ${A.photoId ? '<button class="linkbtn" id="manual">La lectura no es correcta: pasar a modo manual</button>' : ''}
-    <button class="linkbtn" id="cancel">Cancelar</button>`);
+  const provs = S.meta.provinces.map(([v, l]) => ({ v, l }));
+  const pname = () => (provs.find(p => p.v === D.province) || {}).l || '';
+  shell('Datos del décimo', A.manual ? 'Introducción manual' : 'Revisa lo que he leído', `
+    ${A.notice ? `<div class="notice ${A.ocrStatus === 'ok' ? 'ok' : ''}">${ic('info')}<span>${esc(A.notice)}</span></div>` : ''}
+    <form id="f" class="formgrid" autocomplete="off" novalidate>
+      <div class="stack sticky">
+        ${A.preview ? `<img class="thumb" alt="Foto del décimo" src="${A.preview}" style="margin:0">` : ''}
+        <div id="pv"></div>
+        <p class="muted center" style="margin:0;font-size:.8rem">Así se verá tu décimo. Una vez guardado no se puede editar, solo borrar.</p>
+      </div>
+      <div class="stack">
+        <div class="card"><h2>Décimo</h2>
+          <div class="fld" style="margin-top:0"><label for="number">Número (5 cifras) *</label>
+            <div class="field"><input id="number" class="big" type="text" inputmode="numeric" maxlength="5" placeholder="·····" value="${esc(D.number || '')}"></div></div>
+          <div class="grid2"><div class="fld"><label for="series">Serie <small>(opcional)</small></label><div class="field"><input id="series" type="text" inputmode="numeric" maxlength="3" value="${esc(D.series || '')}"></div></div>
+            <div class="fld"><label for="fraction">Fracción <small>(1–10)</small></label><div class="field"><input id="fraction" type="text" inputmode="numeric" maxlength="2" value="${esc(D.fraction || '')}"></div></div></div></div>
+        <div class="card"><h2>¿Cuánto juegas? *</h2>
+          <div class="chips" id="chips">${presets.map(p => `<button type="button" class="chip ${isPreset && +D.amount === p ? 'on' : ''}" data-v="${p}">${p} €</button>`).join('')}
+            <button type="button" class="chip ${isPreset ? '' : 'on'}" data-v="other">Otro importe</button></div>
+          <div class="fld ${isPreset ? 'hidden' : ''}" id="amtBox"><div class="field"><input id="amount" type="text" inputmode="decimal" placeholder="Importe en € (máximo 20)" value="${isPreset ? '' : esc(D.amount)}"></div></div>
+          <div class="fld ${+D.amount < 20 ? '' : 'hidden'}" id="sharedBox"><label for="shared_with">Compartido con <small>(opcional)</small></label>
+            <div class="field"><input id="shared_with" type="text" maxlength="80" value="${esc(D.shared_with || '')}" placeholder="Ej.: mi hermana, el trabajo…"></div></div></div>
+        <div class="card"><h2>Origen y notas</h2>
+          <div class="fld" style="margin-top:0"><label for="gift_from">Regalado por <small>(opcional)</small></label><div class="field"><input id="gift_from" type="text" maxlength="80" value="${esc(D.gift_from || '')}"></div></div>
+          <div class="fld"><label for="bought_at">Dónde se compró <small>(opcional)</small></label><div class="field"><input id="bought_at" type="text" maxlength="120" value="${esc(D.bought_at || '')}" placeholder="Administración, bar, web…"></div></div>
+          <div class="grid2">${pickerHtml('province', 'Provincia <small>(opcional)</small>', { value: D.province, text: pname(), placeholder: 'Selecciona provincia' })}
+            ${pickerHtml('locality', 'Localidad <small>(opcional)</small>', { disabled: true, placeholder: 'Elige antes una provincia' })}</div>
+          <div class="fld"><label for="notes">Observaciones <small>(opcional)</small></label><textarea id="notes" maxlength="500">${esc(D.notes || '')}</textarea></div></div>
+        <div class="err" id="err" role="alert"></div>
+        <button class="btn" id="save">${ic('check')} Guardar décimo</button>
+        ${A.photoId ? `<button type="button" class="btn ghost" id="manual">La lectura no es correcta: pasar a modo manual</button>` : ''}
+        <button type="button" class="btn ghost" id="cancel">Cancelar</button>
+      </div>
+    </form>`);
 
-  const read = () => ({
+  const pv = () => $('#pv').innerHTML = decimoHtml({ ...D, province_name: pname(), verified: A.ocrStatus === 'ok' }, { static: true });
+  const read = () => Object.assign(D, {
     number: $('#number').value.replace(/\D/g, ''), series: $('#series').value.replace(/\D/g, ''), fraction: $('#fraction').value.replace(/\D/g, ''),
-    amount: D.amount, shared_with: $('#shared_with').value, gift_from: $('#gift_from').value, bought_at: $('#bought_at').value,
-    province: $('#province').value, locality: $('#locality').value, notes: $('#notes').value,
+    shared_with: $('#shared_with').value, gift_from: $('#gift_from').value, bought_at: $('#bought_at').value, notes: $('#notes').value,
   });
-  const sync = () => Object.assign(D, read());
+  $$('#f input, #f textarea').forEach(el => el.addEventListener('input', () => { read(); pv(); }));
   $('#chips').onclick = e => {
     const b = e.target.closest('.chip'); if (!b) return;
-    sync();
-    if (b.dataset.v === 'other') { D.amount = ''; $('#amount').classList.remove('hidden'); $('#amount').focus(); }
-    else { D.amount = +b.dataset.v; $('#amount').classList.add('hidden'); }
-    document.querySelectorAll('#chips .chip').forEach(c => c.classList.toggle('on', c === b));
-    $('#sharedBox').classList.toggle('hidden', !(D.amount !== '' && +D.amount < 20));
+    if (b.dataset.v === 'other') { D.amount = ''; $('#amtBox').classList.remove('hidden'); $('#amount').value = ''; $('#amount').focus(); }
+    else { D.amount = +b.dataset.v; $('#amtBox').classList.add('hidden'); }
+    $$('#chips .chip').forEach(c => c.classList.toggle('on', c === b));
+    $('#sharedBox').classList.toggle('hidden', !(D.amount !== '' && +D.amount < 20)); pv();
   };
-  $('#amount').oninput = e => {
+  $('#amount').addEventListener('input', e => {
     D.amount = e.target.value.replace(',', '.');
-    $('#sharedBox').classList.toggle('hidden', !(D.amount !== '' && +D.amount > 0 && +D.amount < 20));
-  };
-  const loadLoc = async () => {
-    const p = $('#province').value; const box = $('#locBox'); const sel = $('#locality');
-    sel.innerHTML = '<option value="">—</option>';
-    if (!p || p === '98' || p === '99') { box.classList.add('hidden'); return; }
-    const r = await api('municipios&p=' + p);
-    if (!r.ok || !r.items.length) { box.classList.add('hidden'); return; }
-    sel.innerHTML += r.items.map(m => `<option ${D.locality === m ? 'selected' : ''}>${esc(m)}</option>`).join('');
-    box.classList.remove('hidden');
-  };
-  $('#province').onchange = () => { D.locality = ''; loadLoc(); };
-  loadLoc();
-  $('#cancel').onclick = () => { S.add = { step: 'choose' }; render(); };
-  if ($('#manual')) $('#manual').onclick = () => { sync(); S.add = { step: 'form', data: { ...D, number: '' }, manual: true }; render(); };
+    $('#sharedBox').classList.toggle('hidden', !(D.amount !== '' && +D.amount > 0 && +D.amount < 20)); pv();
+  });
 
+  const refreshLocality = async () => {
+    const btn = $('#locality'), p = D.province;
+    if (!p) { setPicker(btn, '', '', 'Elige antes una provincia'); btn.disabled = true; return; }
+    if (p === '98' || p === '99') { setPicker(btn, '', '', 'No aplica'); btn.disabled = true; return; }
+    btn.disabled = true; setPicker(btn, '', '', 'Cargando…');
+    const list = await muni(p);
+    if (D.province !== p) return;
+    if (!list.length) { setPicker(btn, '', '', 'Sin datos de localidades'); return; }
+    btn.disabled = false; setPicker(btn, D.locality, D.locality, 'Selecciona localidad');
+  };
+  $('#province').onclick = e => openPicker(e.currentTarget, { title: 'Provincia', options: provs, clearLabel: 'Sin especificar', onPick: o => {
+    D.province = o.v; D.locality = ''; setPicker($('#province'), o.v, o.v ? o.l : '', 'Selecciona provincia'); refreshLocality(); pv(); } });
+  $('#locality').onclick = e => openPicker(e.currentTarget, { title: 'Localidad', options: (S.muni[D.province] || []).map(m => ({ v: m, l: m })), clearLabel: 'Sin especificar', onPick: o => {
+    D.locality = o.v; setPicker($('#locality'), o.v, o.v, 'Selecciona localidad'); pv(); } });
+  refreshLocality(); pv();
+
+  $('#cancel').onclick = () => { S.add = { step: 'choose' }; render(); };
+  if ($('#manual')) $('#manual').onclick = () => { read(); S.add = { step: 'form', data: { ...D, number: '' }, manual: true }; render(); };
   $('#f').onsubmit = async e => {
-    e.preventDefault(); sync(); $('#err').textContent = '';
+    e.preventDefault(); read(); $('#err').textContent = '';
     if (D.number.length !== 5) return $('#err').textContent = 'El número debe tener 5 cifras.';
     const amt = parseFloat(String(D.amount).replace(',', '.'));
     if (!(amt > 0 && amt <= 20)) return $('#err').textContent = 'Indica un importe mayor que 0 y de máximo 20 €.';
@@ -325,63 +487,71 @@ async function addForm() {
 
 function addDone() {
   const { ticket: t, insights } = S.add;
-  shell('¡Guardado!', 'Tu décimo ya está en la lista', `
-    <div class="card center"><div class="bignum">${fmtNum(t.number)}</div>
-      <div class="muted">${t.series ? 'Serie ' + esc(t.series) : ''} ${t.fraction ? '· Fracción ' + esc(t.fraction) : ''}</div>
-      <p><b>${eur.format(t.amount)}</b></p></div>
-    <div class="card"><h2>Curiosidades de tu número</h2>${insightsHtml(insights)}</div>
-    <button class="btn" id="another">Añadir otro décimo</button>
-    <button class="btn sec" id="see" style="margin-top:10px">Ver mis décimos</button>`);
+  shell('¡Guardado!', 'Tu décimo ya está en la colección', `
+    <div class="formgrid"><div class="stack">${decimoHtml(t, { lg: true, static: true })}
+      <button class="btn" id="another">${ic('plus')} Añadir otro décimo</button><button class="btn sec" id="see">Ver mis décimos</button></div>
+    <div class="card"><h2>${ic('sparkles')}Curiosidades de tu número</h2>${insightsHtml(insights)}</div></div>`);
   $('#another').onclick = () => { S.add = { step: 'choose' }; render(); };
   $('#see').onclick = () => go('list');
 }
 
 /* ---------- Estadísticas ---------- */
-function bars(items, wide) {
+function bars(items) {
   if (!items || !items.length) return '<p class="muted">Aún no hay datos suficientes.</p>';
   const max = Math.max(...items.map(i => +i.n));
-  return items.map(i => `<div class="bar ${wide ? 'wide' : ''}"><div class="l">${esc(i.t)}</div><div class="b"><i style="width:${Math.max(4, 100 * i.n / max)}%"></i></div><div class="n">${i.n}</div></div>`).join('');
+  return items.map(i => `<div class="bar"><div class="h"><span>${esc(i.t)}</span><span>${i.n}</span></div><div class="tk"><i style="width:${Math.max(5, 100 * i.n / max)}%"></i></div></div>`).join('');
+}
+function heat(endings) {
+  const m = new Map((endings || []).map(e => [e.t, +e.n])), max = Math.max(1, ...m.values());
+  return `<div class="heat">${[...'0123456789'].map(d => { const n = m.get(d) || 0, p = n ? Math.round(20 + 70 * n / max) : 0;
+    return `<div style="--p:${p}%" class="${p > 55 ? 'hi' : ''}"><b>${d}</b><small>${n ? n + (n === 1 ? ' décimo' : ' décimos') : '—'}</small></div>`; }).join('')}</div>`;
 }
 async function viewStats() {
-  if (!S.stats) { shell('Estadísticas', '', '<div class="spin"></div>'); const r = await api('stats'); if (!r.ok) return shell('Estadísticas', '', `<p class="err">${esc(r.error)}</p>`); S.stats = r; }
+  if (!S.stats) { shell('Estadísticas', '', '<div class="stack"><div class="skel"></div><div class="skel"></div></div>'); const r = await api('stats'); if (!r.ok) return shell('Estadísticas', '', `<p class="err">${esc(r.error)}</p>`); S.stats = r; }
   const st = S.stats, m = st.mine, c = st.community;
-  const seg = `<div class="seg"><button data-s="mine" class="${S.statsTab === 'mine' ? 'on' : ''}">Mías</button><button data-s="comm" class="${S.statsTab === 'comm' ? 'on' : ''}">Comunidad</button></div>`;
+  const seg = `<div class="seg" style="max-width:420px"><button data-s="mine" class="${S.statsTab === 'mine' ? 'on' : ''}">Mías</button><button data-s="comm" class="${S.statsTab === 'comm' ? 'on' : ''}">Comunidad</button></div>`;
   let body;
   if (S.statsTab === 'mine') {
-    body = m.n ? `<div class="card"><h2>Resumen</h2><p><b>${m.n}</b> décimos · <b>${eur.format(m.total)}</b> jugados</p></div>
-      <div class="card"><h2>Tus terminaciones</h2>${bars(m.endings.map(e => ({ t: 'Acaba en ' + e.t, n: +e.n })))}</div>
-      ${m.provinces.length ? `<div class="card"><h2>Dónde has comprado</h2>${bars(m.provinces, true)}</div>` : ''}`
-      : '<div class="empty"><div class="big">📊</div><p>Añade algún décimo para ver tus estadísticas.</p></div>';
+    body = m.n ? `<div class="bento">${kpi('cards', 'Décimos', m.n)}${kpi('wallet', 'Jugado', eur.format(m.total))}</div>
+      <div class="cols2" style="margin-top:14px"><div class="card"><h2>${ic('hash')}Tus terminaciones</h2>${heat(m.endings)}</div>
+      ${m.provinces.length ? `<div class="card"><h2>${ic('pin')}Dónde has comprado</h2>${bars(m.provinces)}</div>` : ''}</div>`
+      : `<div class="card empty"><div class="ico">${ic('chart')}</div><b>Todavía no hay estadísticas</b><p>Añade algún décimo para verlas aquí.</p></div>`;
   } else if (!c.visible) {
-    body = `<div class="card"><h2>Comunidad</h2><p>Para proteger el anonimato, las estadísticas de la comunidad se muestran cuando hay al menos <b>${c.k} personas</b> con décimos guardados. Ahora hay ${c.users}.</p></div>`;
+    body = `<div class="card"><h2>${ic('users')}Comunidad</h2><p>Para proteger el anonimato, las estadísticas de la comunidad aparecen cuando hay al menos <b>${c.k} personas</b> con décimos guardados. Ahora hay ${c.users}.</p></div>`;
   } else {
-    body = `<div class="card"><h2>La app en cifras</h2><p><b>${c.users}</b> personas · <b>${c.tickets}</b> décimos · <b>${eur.format(c.total)}</b> jugados</p>
-        <p class="muted">Media de ${eur.format(c.avg)} por décimo · ${c.shared_pct}% compartidos · ${c.gift_pct}% regalados</p></div>
-      <div class="card"><h2>Terminaciones más compradas</h2>${bars(c.endings1.map(e => ({ t: 'Acaba en ' + e.t, n: +e.n })))}</div>
-      <div class="card"><h2>Dos últimas cifras</h2>${bars(c.endings2.map(e => ({ t: 'Acaba en ' + e.t, n: +e.n })))}</div>
-      <div class="card"><h2>Números más repetidos</h2>${bars(c.numbers.map(e => ({ t: fmtNum(e.t), n: +e.n })))}</div>
-      <div class="card"><h2>Provincias donde más se compra</h2>${bars(c.provinces, true)}</div>
-      <div class="card"><h2>Localidades</h2>${bars(c.localities, true)}</div>
-      <p class="muted center">Datos agregados y anónimos. Solo se muestran grupos de al menos ${c.k} personas distintas.</p>`;
+    body = `<div class="bento">${kpi('users', 'Personas', c.users)}${kpi('cards', 'Décimos', c.tickets)}${kpi('wallet', 'Jugado', eur.format(c.total), 'media ' + eur.format(c.avg))}${kpi('gift', 'Regalados', c.gift_pct + '%', c.shared_pct + '% compartidos')}</div>
+      <div class="cols2" style="margin-top:14px">
+        <div class="card"><h2>${ic('hash')}Terminaciones más compradas</h2>${heat(c.endings1)}</div>
+        <div class="card"><h2>${ic('sparkles')}Dos últimas cifras</h2>${bars(c.endings2.map(e => ({ t: 'Acaba en ' + e.t, n: +e.n })))}</div>
+        <div class="card"><h2>${ic('cards')}Números más repetidos</h2>${bars(c.numbers.map(e => ({ t: e.t.slice(0, 2) + ' ' + e.t.slice(2), n: +e.n })))}</div>
+        <div class="card"><h2>${ic('pin')}Provincias</h2>${bars(c.provinces)}</div>
+        <div class="card"><h2>${ic('pin')}Localidades</h2>${bars(c.localities)}</div></div>
+      <p class="muted center" style="margin-top:16px">Datos agregados y anónimos: solo se muestran grupos de al menos ${c.k} personas distintas.</p>`;
   }
   shell('Estadísticas', 'Sorteo de Navidad ' + S.meta.draw_year, seg + body);
-  $app.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { S.statsTab = b.dataset.s; viewStats(); });
+  $$('[data-s]').forEach(b => b.onclick = () => { S.statsTab = b.dataset.s; viewStats(); });
 }
 
 /* ---------- Cuenta ---------- */
 function viewAccount() {
-  shell('Cuenta', S.user.email, `
-    <div class="card"><h2>Tus datos</h2>
-      <button class="btn sec" id="exp">Descargar mis datos (JSON)</button>
-      <button class="btn sec" id="out" style="margin-top:10px">Cerrar sesión</button></div>
-    <div class="card"><h2>Cambiar contraseña</h2>
-      <input id="pw0" type="password" autocomplete="current-password" placeholder="Contraseña actual" maxlength="72">
-      <input id="pw1" type="password" autocomplete="new-password" placeholder="Nueva contraseña (mín. 8)" maxlength="72" style="margin-top:8px">
-      <button class="btn sec" id="chg" style="margin-top:10px">Cambiar contraseña</button><div class="err" id="err0"></div></div>
-    <div class="card"><h2>Borrar mi cuenta</h2><p class="muted">Elimina tu cuenta, tus décimos y tus fotos de forma definitiva.</p>
-      <input id="conf" type="text" placeholder="Escribe BORRAR para confirmar" autocomplete="off">
-      <button class="btn danger" id="del" style="margin-top:10px">Borrar cuenta y datos</button><div class="err" id="err"></div></div>
-    <p class="legal"><a href="privacidad.html" target="_blank">Política de privacidad</a> · <a href="aviso-legal.html" target="_blank">Aviso legal</a></p>`);
+  shell('Cuenta', 'Tus datos y tu seguridad', `
+    <div class="cols2">
+      <div class="stack">
+        <div class="card"><div class="me"><div class="avatar">${esc(S.user.email[0].toUpperCase())}</div><div><b>${esc(S.user.email)}</b><span class="muted">La sesión se mantiene 30 días</span></div></div>
+          <div class="grid2" style="margin-top:16px"><button class="btn sec" id="exp">${ic('download')} Mis datos</button><button class="btn sec" id="out">${ic('logout')} Cerrar sesión</button></div></div>
+        <div class="card"><h2>${ic('lock')}Cambiar contraseña</h2>
+          ${pwField('pw0', 'Contraseña actual', 'current-password')}${pwField('pw1', 'Nueva contraseña <small>(mínimo 8)</small>', 'new-password')}
+          <div class="err" id="err0" role="alert"></div><button class="btn sec" id="chg">Cambiar contraseña</button></div>
+      </div>
+      <div class="stack">
+        <div class="card"><h2>${ic('shield')}Privacidad</h2><p class="muted" style="margin-top:0">Consulta cómo tratamos tus datos y las condiciones de uso.</p>
+          <p style="margin:0"><a href="privacidad.html" target="_blank" rel="noopener">Política de privacidad</a> · <a href="aviso-legal.html" target="_blank" rel="noopener">Aviso legal</a></p></div>
+        <div class="card"><h2 style="color:var(--bad)">${ic('trash')}Borrar mi cuenta</h2><p class="muted" style="margin-top:0">Elimina tu cuenta, tus décimos y tus fotos de forma definitiva.</p>
+          <div class="fld" style="margin-top:0"><div class="field"><input id="conf" type="text" placeholder="Escribe BORRAR para confirmar" autocomplete="off"></div></div>
+          <div class="err" id="err" role="alert"></div><button class="btn danger" id="del">Borrar cuenta y datos</button></div>
+      </div>
+    </div>`);
+  wirePw($app);
   $('#chg').onclick = async () => {
     const r = await api('account/password', { method: 'POST', json: { current_password: $('#pw0').value, new_password: $('#pw1').value } });
     if (r.ok) { $('#pw0').value = $('#pw1').value = ''; $('#err0').textContent = ''; toast('Contraseña cambiada'); } else $('#err0').textContent = r.error;
@@ -392,8 +562,9 @@ function viewAccount() {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' })); a.download = 'mis-datos-decimos.json'; a.click();
   };
   $('#del').onclick = async () => {
-    if (!confirm('Se borrará tu cuenta y todos tus décimos. ¿Seguro?')) return;
-    const r = await api('account/delete', { method: 'POST', json: { confirm: $('#conf').value.trim() } });
+    if ($('#conf').value.trim() !== 'BORRAR') return $('#err').textContent = 'Escribe BORRAR para confirmar.';
+    if (!await confirmSheet('¿Borrar tu cuenta?', 'Se eliminarán tu cuenta, tus décimos y tus fotos. No se puede deshacer.', 'Borrar todo')) return;
+    const r = await api('account/delete', { method: 'POST', json: { confirm: 'BORRAR' } });
     if (r.ok) { S.user = null; S.tickets = null; S.stats = null; toast('Cuenta borrada'); render(); } else $('#err').textContent = r.error;
   };
 }
@@ -402,7 +573,7 @@ function viewAccount() {
 (async function init() {
   render();
   const [meta, me] = await Promise.all([api('meta'), api('auth/me')]);
-  if (!meta.ok) { $app.innerHTML = `<div class="wrap"><div class="card"><h2>No se pudo cargar la aplicación</h2><p>${esc(meta.error || '')}</p><button class="btn" onclick="location.reload()">Reintentar</button></div></div>`; return; }
+  if (!meta.ok) { $app.innerHTML = `<div class="content"><div class="card"><h2>No se pudo cargar la aplicación</h2><p>${esc(meta.error || '')}</p><button class="btn" onclick="location.reload()">Reintentar</button></div></div>`; return; }
   S.meta = meta; S.user = me.user || null;
   if (S.user) await loadTickets();
   render();

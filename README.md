@@ -13,7 +13,7 @@ Las tablas se crean solas en la primera petición (`public/lib/core.php`, `migra
 
 ## Datos externos
 - `public/data/history.csv` (`year,first,second,third`): premios mayores históricos. Sin él solo se muestran curiosidades del propio número.
-- `public/data/municipios.json` (`{"28":["Madrid","Getafe",…]}`): localidades por código de provincia INE. Sin él el selector de localidad no aparece.
+- `public/data/municipios.json` (`{"28":["Madrid","Getafe",…]}`): 8.132 municipios por código de provincia INE, generado a partir del dataset abierto `codeforspain/ds-organizacion-administrativa` (datos del INE) con los artículos reordenados («Coruña, A» → «A Coruña»).
 
 ## Pruebas locales
 ```bash
