@@ -243,7 +243,15 @@ function countUp(root = document) {
     requestAnimationFrame(tick);
   });
 }
+function pushTab(tab) { if (history.state?.tab !== tab) history.pushState({ tab }, '', '#' + tab); }
+window.addEventListener('popstate', e => {
+  if (!S.user || !e.state?.tab || e.state.tab === S.tab) return;
+  S.tab = e.state.tab;
+  if (S.tab === 'add' && !S.add) S.add = { step: 'choose' };
+  render();
+});
 function go(tab) {
+  if (tab !== S.tab) pushTab(tab);
   S.tab = tab;
   if (tab === 'add') { S.add = { step: 'choose' }; if (S.year !== S.activeYear) { S.year = S.activeYear; S.tickets = null; S.stats = null; } }
   render();
@@ -298,7 +306,7 @@ function viewRecover() {
       const r = await api('auth/reset', { method: 'POST', json: { token: L.token, password } });
       if (!r.ok) { err(r.error); $('#go').disabled = false; return; }
       history.replaceState(null, '', location.pathname + location.search);
-      S.user = { email: r.email }; S.login = { mode: 'login', email: '' }; S.tab = 'list'; S.year = S.activeYear; S.tickets = null; S.stats = null;
+      S.user = { email: r.email }; S.login = { mode: 'login', email: '' }; S.tab = 'list'; history.replaceState({ tab: 'list' }, '', '#list'); S.year = S.activeYear; S.tickets = null; S.stats = null;
       await loadTickets(S.year); render(); toast('Contraseña cambiada'); return;
     }
     const email = $('#email').value.trim();
@@ -346,7 +354,7 @@ function viewLogin() {
     $('#go').disabled = true;
     const r = await api(reg ? 'auth/register' : 'auth/login', { method: 'POST', json: { email, password, consent: reg ? true : undefined } });
     if (!r.ok) { err(r.error); $('#go').disabled = false; return; }
-    S.user = { email: r.email }; S.login = { mode: 'login', email: '' }; S.tab = 'list'; S.year = S.activeYear; S.tickets = null; S.stats = null;
+    S.user = { email: r.email }; S.login = { mode: 'login', email: '' }; S.tab = 'list'; history.replaceState({ tab: 'list' }, '', '#list'); S.year = S.activeYear; S.tickets = null; S.stats = null;
     await loadTickets(S.year); render();
   };
 }
@@ -508,7 +516,7 @@ async function openTicket(id) {
     S.add = { step: 'form', editId: t.id, editYear: t.draw_year, manual: true, preview: t.photo_id ? 'api.php?r=photo&id=' + t.photo_id : null,
       data: { number: t.number, series: t.series, fraction: t.fraction, amount: t.amount, shared_with: t.shared_with, gift_from: t.gift_from, bought_by: t.bought_by, held_by: t.held_by,
         bought_at: t.bought_at, province: t.province, locality: t.locality, notes: t.notes } };
-    S.tab = 'add'; render();
+    pushTab('add'); S.tab = 'add'; render();
   };
   $('#del', d).onclick = async () => {
     if (!await confirmSheet('¿Borrar este décimo?', 'Se eliminará del listado y de las estadísticas. No se puede deshacer.')) return;
@@ -831,7 +839,7 @@ function addForm() {
     D.locality = o.v; setPicker($('#locality'), o.v, o.v, 'Selecciona localidad'); pv(); } });
   refreshLocality(); pv();
 
-  $('#cancel').onclick = () => { if (A.editId) { S.add = null; S.tab = 'list'; } else S.add = { step: 'choose' }; render(); };
+  $('#cancel').onclick = () => { if (A.editId) { S.add = null; pushTab('list'); S.tab = 'list'; } else S.add = { step: 'choose' }; render(); };
   if ($('#manual')) $('#manual').onclick = () => { read(); S.add = { step: 'form', data: { ...D, number: '' }, manual: true }; render(); };
   $('#f').onsubmit = async e => {
     e.preventDefault(); read(); $('#err').textContent = '';
@@ -842,7 +850,7 @@ function addForm() {
     const r = await api('tickets', { method: 'POST', json: { ...D, id: A.editId || undefined, amount: amt, method: A.photoId ? 'scan' : 'manual', photo_id: A.photoId, ocr_status: A.ocrStatus } });
     if (!r.ok) { $('#err').textContent = r.error; $('#save').disabled = false; return; }
     S.tickets = null; S.stats = null; S.cmpData = null;
-    if (A.editId) { S.add = null; S.tab = 'list'; S.year = r.ticket.draw_year; toast('Cambios guardados'); return render(); }
+    if (A.editId) { S.add = null; pushTab('list'); S.tab = 'list'; S.year = r.ticket.draw_year; toast('Cambios guardados'); return render(); }
     S.add = { step: 'done', ticket: r.ticket, insights: r.insights };
     render();
   };
@@ -1012,7 +1020,7 @@ function viewAccount() {
   const mt = location.hash.match(/^#reset=([a-f0-9]{64})$/);
   if (mt && !me.user) S.login = { mode: 'reset', email: '', token: mt[1] };
   S.meta = meta; S.user = me.user || null; S.year = S.activeYear = meta.draw_year;
-  if (S.user) await loadTickets(S.year);
+  if (S.user) { await loadTickets(S.year); history.replaceState({ tab: S.tab }, '', '#' + S.tab); }
   render();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
