@@ -32,14 +32,7 @@ jobs:
           DB_PASS: ${{ secrets.UN_DBPASS }}
           OCR_PROVIDER: ${{ secrets.OCR_PROVIDER }}
           OCR_KEY: ${{ secrets.OCR_API_KEY }}
-          MAIL_MODE: ${{ secrets.MAIL_MODE }}
           MAIL_FROM: ${{ secrets.MAIL_FROM }}
-          MAIL_API_KEY: ${{ secrets.MAIL_API_KEY }}
-          SMTP_HOST: ${{ secrets.SMTP_HOST }}
-          SMTP_PORT: ${{ secrets.SMTP_PORT }}
-          SMTP_USER: ${{ secrets.SMTP_USER }}
-          SMTP_PASS: ${{ secrets.SMTP_PASS }}
-          SMTP_SECURE: ${{ secrets.SMTP_SECURE }}
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
         run: |
           BUILD="${GITHUB_SHA::8}"
@@ -50,8 +43,8 @@ jobs:
               "db_name" => getenv("DB_NAME"), "db_user" => getenv("DB_USER"), "db_pass" => getenv("DB_PASS"),
               "ocr_provider" => getenv("OCR_PROVIDER") ?: "none", "ocr_key" => getenv("OCR_KEY") ?: "",
             ];
-            foreach (["mail_mode"=>"MAIL_MODE","mail_from"=>"MAIL_FROM","mail_api_key"=>"MAIL_API_KEY","smtp_host"=>"SMTP_HOST","smtp_user"=>"SMTP_USER","smtp_pass"=>"SMTP_PASS","smtp_secure"=>"SMTP_SECURE","admin_key"=>"ADMIN_KEY"] as $k=>$e) { $v = getenv($e); if ($v !== false && $v !== "") $c[$k] = $v; }
-            if (getenv("SMTP_PORT")) $c["smtp_port"] = (int)getenv("SMTP_PORT");
+            $c["mail_mode"] = "mail";
+            foreach (["mail_from"=>"MAIL_FROM","admin_key"=>"ADMIN_KEY"] as $k=>$e) { $v = getenv($e); if ($v !== false && $v !== "") $c[$k] = $v; }
             echo "<?php\nreturn " . var_export($c, true) . ";\n";
           ' > public/config.php
           test -s public/config.php
