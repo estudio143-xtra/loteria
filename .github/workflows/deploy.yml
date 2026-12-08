@@ -1,0 +1,73 @@
+name: Deploy a producción (FTP)
+
+on:
+  push:
+    branches: [main, 'claude/**']
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-produccion
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      SITE_URL: https://loterias.uncutmakers.com
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Comprobar sintaxis PHP
+        run: |
+          php -v | head -1
+          find public -name '*.php' -print0 | xargs -0 -n1 php -l > /dev/null
+
+      - name: Pruebas de humo (SQLite local)
+        run: bash tests/smoke.sh
+
+      - name: Preparar build y config de producción
+        env:
+          DB_NAME: ${{ secrets.UN_DBNAME }}
+          DB_USER: ${{ secrets.UN_DBUSER }}
+          DB_PASS: ${{ secrets.UN_DBPASS }}
+          OCR_PROVIDER: ${{ secrets.OCR_PROVIDER }}
+          OCR_KEY: ${{ secrets.OCR_API_KEY }}
+        run: |
+          BUILD="${GITHUB_SHA::8}"
+          sed -i "s/__BUILD__/$BUILD/g" public/index.html public/sw.js
+          php -r '
+            $c = [
+              "db_driver" => "mysql", "db_host" => "localhost",
+              "db_name" => getenv("DB_NAME"), "db_user" => getenv("DB_USER"), "db_pass" => getenv("DB_PASS"),
+              "ocr_provider" => getenv("OCR_PROVIDER") ?: "none", "ocr_key" => getenv("OCR_KEY") ?: "",
+            ];
+            echo "<?php\nreturn " . var_export($c, true) . ";\n";
+          ' > public/config.php
+          test -s public/config.php
+          echo "Build $BUILD preparado"
+
+      - name: Subir por FTP (FTPS con certificado verificado cuando el servidor lo ofrece)
+        env:
+          FTP_HOST: ${{ secrets.UN_FTPHOST }}
+          FTP_USER: ${{ secrets.UN_FTPUSER }}
+          FTP_PASS: ${{ secrets.UN_FTPPASS }}
+        run: |
+          sudo apt-get install -y lftp > /dev/null
+          HOST="${FTP_HOST#ftp://}"; HOST="${HOST#ftps://}"; HOST="${HOST%%/*}"
+          lftp -u "$FTP_USER,$FTP_PASS" "$HOST" -e "
+            set ftp:ssl-allow yes; set ftp:ssl-force no; set ssl:verify-certificate yes;
+            set net:max-retries 3; set net:timeout 25; set cmd:fail-exit yes;
+            pwd; cls -1;
+            mirror -R --verbose=1 --parallel=3 --exclude-glob .git* public . ;
+            bye"
+
+      - name: Comprobar que el sitio responde
+        run: |
+          for i in 1 2 3 4 5; do
+            R=$(curl -fsS --max-time 20 "$SITE_URL/api.php?r=ping" || true)
+            echo "intento $i: $R"
+            echo "$R" | grep -q '"db":true' && exit 0
+            sleep 6
+          done
+          echo "::error::El sitio no responde correctamente o no conecta con la base de datos. Revisa la ruta FTP de destino y las credenciales."
+          exit 1
