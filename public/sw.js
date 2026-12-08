@@ -1,6 +1,6 @@
 // Service worker: solo cachea el "armazón" de la app. Las llamadas a la API nunca se cachean.
 const CACHE = 'decimos-__BUILD__';
-const SHELL = ['./', 'style.css?v=__BUILD__', 'app.js?v=__BUILD__', 'manifest.webmanifest', 'icons/icon-192.png'];
+const SHELL = ['./', 'style.css?v=__BUILD__', 'app.js?v=__BUILD__', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/favicon-32.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
