@@ -527,12 +527,8 @@ function parseDecimo(text) {
   }
   const near = T.match(/N[UO]?MERO\D{0,6}(\d{2}\s?\d{3})(?!\d)/);
   if (near) out.number = near[1].replace(/\s/g, '');
-  else {
-    const c = [...T.matchAll(/(?<![\d])(\d{5})(?![\d])/g)].map(x => x[1]).filter(n => !/^(19|20)\d\d/.test(n) || true);
-    if (c.length) out.number = c[0];
-  }
-  m = T.match(/SERIE\D{0,5}(\d{1,3})(?!\d)/); if (m) out.series = m[1];
-  m = T.match(/FRACCI[O0]N\D{0,5}(\d{1,2})(?!\d)/); if (m && +m[1] >= 1 && +m[1] <= 10) out.fraction = String(+m[1]);
+  m = T.match(/(\d{1,3})\s*[ªA°º]\s*SERIE/) || T.match(/SERIE\D{0,3}(\d{2,3})(?!\d)/); if (m) out.series = String(+m[1]);
+  m = T.match(/(\d{1,2})\s*[ªA°º]\s*FRACCI[O0]N/) || T.match(/FRACCI[O0]N\D{0,3}(\d{1,2})(?!\d)/); if (m && +m[1] >= 1 && +m[1] <= 10) out.fraction = String(+m[1]);
   return out;
 }
 function validateLocal(r) {
@@ -543,8 +539,8 @@ function validateLocal(r) {
   return { status: 'unverified', message: `No he podido confirmar del todo que sea el sorteo de Navidad ${y}. Revisa los datos antes de guardar.` };
 }
 /* Candidatos de 5 cifras a partir de las palabras detectadas: gana el texto numérico más grande y seguro */
-function numberCandidates(data) {
-  const out = new Map(), words = (data.words || []).filter(w => w.text && w.bbox);
+function numberCandidates(data, hMin = 0) {
+  const out = new Map(), words = (data.words || []).filter(w => w.text && w.bbox && !/[\/>]/.test(w.text) && (w.bbox.y1 - w.bbox.y0) >= hMin);
   const add = (n, w, boost = 1) => { const h = w.bbox.y1 - w.bbox.y0, sc = h * Math.max(0.3, (w.confidence || 50) / 100) * boost; out.set(n, (out.get(n) || 0) + sc); };
   words.forEach((w, i) => {
     const dg = w.text.replace(/\D/g, '');
@@ -557,26 +553,70 @@ function numberCandidates(data) {
   });
   return out;
 }
+/* Los décimos llevan impresa una línea de máquina: 5·102·6·0·F·SSS > 0·NNNNN·XXXX
+   (sorteo 102, última cifra del año, fracción y serie, y el número). Es limpia y fácil de leer. */
+function parseMachineLine(text, yearDigit) {
+  const m = String(text).replace(/[^\d>]/g, '').match(/5(\d{3})(\d)0(\d)(\d{3})>?0(\d{5})(\d{4})/);
+  if (!m || +m[2] !== yearDigit) return null;
+  const fr = m[3] === '0' ? '10' : m[3];
+  return { number: m[5], series: String(+m[4]) === '0' ? '' : String(+m[4]), fraction: fr, sorteo: m[1] };
+}
+async function stripCanvas(img, deg, y0, y1) {
+  const rad = deg * Math.PI / 180, w = img.width, h = img.height;
+  const cw = Math.abs(w * Math.cos(rad)) + Math.abs(h * Math.sin(rad)), ch = Math.abs(w * Math.sin(rad)) + Math.abs(h * Math.cos(rad));
+  const k = Math.min(2, 2400 / cw);
+  const r = document.createElement('canvas'); r.width = Math.round(cw * k); r.height = Math.round(ch * k);
+  const x = r.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, r.width, r.height);
+  x.translate(r.width / 2, r.height / 2); x.rotate(rad); x.scale(k, k); x.filter = 'grayscale(1) contrast(1.4)'; x.drawImage(img, -w / 2, -h / 2);
+  const sy = Math.round(r.height * y0), sh = Math.round(r.height * (y1 - y0));
+  const c = document.createElement('canvas'); c.width = r.width; c.height = sh; c.getContext('2d').drawImage(r, 0, sy, r.width, sh, 0, 0, r.width, sh);
+  return c;
+}
+async function loadImg(blob) {
+  const url = URL.createObjectURL(blob);
+  try { return await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; }); }
+  finally { setTimeout(() => URL.revokeObjectURL(url), 5000); }
+}
 async function ocrLocal(blob, onProgress) {
   const w = await getTess(onProgress);
+  const img = await loadImg(blob);
+  const yd = +String(S.meta.draw_year).slice(-1);
+  // 1) línea de máquina: franjas horizontales de la mitad inferior, probando pequeños giros
+  const ys = [0.7, 0.6, 0.5, 0.4], degs = [0, -5, 5, -10, 10];
+  await w.setParameters({ tessedit_pageseg_mode: '6', tessedit_char_whitelist: '0123456789>', preserve_interword_spaces: '0' });
+  let step = 0, seen = '';
+  for (const deg of degs) for (const y of ys) {
+    if (onProgress) onProgress(Math.min(60, Math.round(60 * (++step) / (degs.length * ys.length))));
+    const { data } = await w.recognize(await stripCanvas(img, deg, y, Math.min(1, y + 0.3)));
+    seen += `[${deg}°/${y}] ${data.text.trim()}\n`;
+    const ml = parseMachineLine(data.text, yd);
+    if (ml) {
+      const r = { number: ml.number, series: ml.series || null, fraction: ml.fraction, lottery: 'navidad', date: S.meta.draw_date };
+      const ok = ml.sorteo === '102';
+      await w.setParameters({ tessedit_char_whitelist: '' });
+      return { read: r, raw: `Línea de máquina leída: ${ml.number} · serie ${ml.series} · fracción ${ml.fraction} · sorteo ${ml.sorteo}/${yd}`, status: ok ? 'ok' : 'unverified',
+        message: ok ? null : `Leído de la línea impresa, pero el sorteo (${ml.sorteo}) no es el esperado. Revisa los datos.` };
+    }
+  }
+  // 2) respaldo: lectura de texto completo (décimos digitales o sin línea de máquina)
+  await w.setParameters({ tessedit_pageseg_mode: '11', tessedit_char_whitelist: '', preserve_interword_spaces: '1' });
   const { gray, bin } = await prepImage(blob);
   const cand = new Map(); let raw = '';
   const run = async (canvas, digits) => {
     await w.setParameters({ tessedit_pageseg_mode: '11', tessedit_char_whitelist: digits ? '0123456789' : '', preserve_interword_spaces: '1' });
     const { data } = await w.recognize(canvas);
     raw += '\n' + data.text;
-    numberCandidates(data).forEach((v, k) => cand.set(k, (cand.get(k) || 0) + v));
+    numberCandidates(data, gray.height * 0.035).forEach((v, k) => cand.set(k, (cand.get(k) || 0) + v));
   };
   await run(gray, false);
   await run(bin, false);
-  if (!cand.size) { await run(gray, true); await run(bin, true); }
   await w.setParameters({ tessedit_char_whitelist: '' });
   const r = parseDecimo(raw);
   const near = String(raw).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().match(/N[UO]?MERO\D{0,6}(\d{2}\s?\d{3})(?!\d)/);
   if (near) { const n = near[1].replace(/\s/g, ''); cand.set(n, (cand.get(n) || 0) * 1.5 + 1); }
   const top = [...cand.entries()].sort((a, b) => b[1] - a[1])[0];
   if (top) r.number = top[0];
-  return { read: r, raw: raw.replace(/\n{2,}/g, '\n').trim(), ...validateLocal(r) };
+  return { read: r, raw: (raw.replace(/\n{2,}/g, '\n').trim() + '\n--- franjas ---\n' + seen).trim(), ...validateLocal(r) };
 }
 
 async function startScan(file) {
@@ -767,7 +807,7 @@ async function viewStats() {
   let body;
   if (S.statsTab === 'mine') {
     body = m.n ? `<div class="bento">${kpi('cards', 'Décimos', m.n, '', 'g')}${kpi('wallet', 'Jugado', eur.format(m.total), '', 'y')}${kpi('sparkles', 'Importe medio', eur.format(sm.avg), 'por décimo', 'b')}${kpi('pin', 'Provincias', sm.provs, 'distintas', 'r')}</div>
-      <div class="cols2" style="margin-top:14px">
+      <div class="masonry" style="margin-top:14px">
         <div class="card"><h2>${ic('gift')}Cómo juegas</h2><div class="donuts">${donut(pct(sm.gifts, sm.n), 'Regalados', 'var(--accent)')}${donut(pct(sm.shared, sm.n), 'Compartidos', 'var(--gold)')}</div></div>
         <div class="card"><h2>${ic('hash')}Tus terminaciones</h2>${heat(m.endings)}</div>
         ${m.provinces.length ? `<div class="card"><h2>${ic('pin')}Dónde has comprado</h2>${bars(m.provinces)}</div>` : ''}</div>`
@@ -776,7 +816,7 @@ async function viewStats() {
     body = `<div class="card"><h2>${ic('users')}Comunidad</h2><p>Para proteger el anonimato, las estadísticas de la comunidad aparecen cuando hay al menos <b>${c.k} personas</b> con décimos guardados en ${S.year}. Ahora hay ${c.users}.</p></div>`;
   } else {
     body = `<div class="bento">${kpi('users', 'Personas', c.users, '', 'g')}${kpi('cards', 'Décimos', c.tickets, '', 'b')}${kpi('wallet', 'Jugado', eur.format(c.total), 'media ' + eur.format(c.avg), 'y')}${kpi('gift', 'Regalados', c.gift_pct + '%', c.shared_pct + '% compartidos', 'r')}</div>
-      <div class="cols2" style="margin-top:14px">
+      <div class="masonry" style="margin-top:14px">
         <div class="card"><h2>${ic('hash')}Terminaciones más compradas</h2>${heat(c.endings1)}</div>
         <div class="card"><h2>${ic('sparkles')}Dos últimas cifras</h2>${bars(c.endings2.map(e => ({ t: 'Acaba en ' + e.t, n: +e.n })))}</div>
         <div class="card"><h2>${ic('cards')}Números más repetidos</h2>${bars(c.numbers.map(e => ({ t: e.t.slice(0, 2) + ' ' + e.t.slice(2), n: +e.n })))}</div>
