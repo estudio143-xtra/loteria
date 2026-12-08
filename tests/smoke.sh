@@ -4,13 +4,14 @@ set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 T="$(mktemp -d)"; PORT=8765
 cat > "$T/config.php" <<PHP
-<?php return ['db_driver'=>'sqlite','db_name'=>'$T/t.sqlite','mail_mode'=>'log','mail_log'=>'$T/mail.log','uploads_dir'=>'$T/up','data_dir'=>'$T/data','draw_year'=>2026,'draw_date'=>'2026-12-22','entries_close'=>'2099-01-01 00:00:00'];
+<?php return ['db_driver'=>'sqlite','db_name'=>'$T/t.sqlite','mail_mode'=>'log','mail_log'=>'$T/mail.log','uploads_dir'=>'$T/up','data_dir'=>'$T/data','draw_year'=>2026,'prizes_force_year'=>2026,'prizes_url'=>'http://127.0.0.1:8766/mock_prizes.php?n=','draw_date'=>'2026-12-22','entries_close'=>'2099-01-01 00:00:00'];
 PHP
 mkdir -p "$T/data" "$T/up"
 printf 'year,first,second,third\n2020,72897,60589,28296\n' > "$T/data/history.csv"
 printf '{"28":["Madrid","Getafe"]}' > "$T/data/municipios.json"
 LOTERIA_CONFIG="$T/config.php" php -S 127.0.0.1:$PORT -t "$ROOT/public" >"$T/srv.log" 2>&1 &
-SRV=$!; sleep 1
+SRV=$!; php -S 127.0.0.1:8766 -t "$ROOT/tests" >"$T/mock.log" 2>&1 &
+MOCK=$!; sleep 1
 B="http://127.0.0.1:$PORT/api.php"; J="$T/jar"; H=(-H 'X-Requested-With: fetch' -H 'Content-Type: application/json')
 c(){ curl -s -b "$J" -c "$J" "${H[@]}" "$@"; echo; }
 ok=0; bad=0
@@ -72,10 +73,16 @@ chk altas-en-anio-activo "$(c -X POST -d '{"number":"44444","amount":20}' $B?r=t
 chk borrar-otro-anio "$(c -X POST -d "{\"id\":$(c "$B?r=tickets&year=2025" | grep -oE '"id":[0-9]+' | head -1 | grep -oE '[0-9]+')}" $B?r=tickets/delete)" '"ok":true'
 chk export "$(c $B?r=account/export)" 'a@b.es'
 chk scan-sin-ocr "$(curl -s -b $J -H 'X-Requested-With: fetch' -F "image=@$ROOT/public/icons/icon-192.png" $B?r=scan)" '"local":true'
+PR=$(c $B?r=prizes)
+chk premios-abierto "$PR" '"open":true'
+chk premio-ganado "$PR" '"number":"33333","state":"won","per_decimo":20,"prize":5'
+chk premio-pendiente "$PR" '"number":"11111","state":"pending"'
+chk premio-nada "$PR" '"number":"44444","state":"none"'
+chk premio-total "$PR" '"won":1,"total":5'
 chk logout-2 "$(c -X POST -d '{}' $B?r=auth/logout)" '"ok":true'
 chk sin-sesion "$(c $B?r=tickets)" 'No has iniciado'
 # migración v1 -> v2 sobre una base ya existente
 php -r 'putenv("LOTERIA_CONFIG='"$T"'/config.php"); define("APP",1); require "'"$ROOT"'/public/lib/core.php"; $p=db(); $p->exec("UPDATE app_meta SET v=\"1\" WHERE k=\"schema\""); echo "v1 forzada\n";' >/dev/null
 chk migra-v2 "$(c -X POST -d '{"email":"a@b.es","password":"nuevaClave22"}' $B?r=auth/login)" '"ok":true'
-kill $SRV 2>/dev/null; rm -rf "$T"
+kill $SRV $MOCK 2>/dev/null; rm -rf "$T"
 echo "== $ok correctas, $bad fallidas =="; [ $bad -eq 0 ]

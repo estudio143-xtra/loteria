@@ -633,3 +633,24 @@ dialog.sheet[open]::backdrop{animation:fadeIn .3s}
 .d-meta .d-stamp{flex:none;flex-direction:row;align-items:baseline;gap:6px;white-space:nowrap;line-height:1.2}
 .d-meta .d-stamp small{color:rgba(255,255,255,.85);font-size:.62rem;letter-spacing:.1em}
 .d-meta .d-stamp b{color:#fff;font-size:.95rem;letter-spacing:0}
+
+.d-head{flex-wrap:nowrap;align-items:baseline}
+.d-kicker{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.d-date{flex:none;white-space:nowrap}
+
+/* Premios */
+.prize{display:flex;gap:16px;align-items:center;margin-bottom:14px;padding:18px 22px}
+.prize h2{margin:0 0 4px;font-size:1.05rem}.prize p{margin:4px 0 0;color:var(--muted);font-size:.88rem}
+.prize .tr{flex:none;width:52px;height:52px;border-radius:16px;background:var(--g-bg);color:var(--accent);display:grid;place-items:center}
+.prize .tr .i{width:26px;height:26px}
+.prize .tr.live{animation:ringPulse2 1.6s infinite}
+@keyframes ringPulse2{0%{box-shadow:0 0 0 0 rgba(109,61,240,.35)}100%{box-shadow:0 0 0 18px rgba(109,61,240,0)}}
+.prize.win{background:linear-gradient(135deg,#ffe9a8,#f6bf3c);color:#3b2a00;box-shadow:0 22px 44px -22px rgba(190,130,0,.7)}
+.prize.win .tr{background:rgba(255,255,255,.55);color:#8a5a00}
+.prize.win h2{color:#5a3c00}.prize.win p{color:#6b4a00}
+.prize.win .amt{font-size:2.4rem;font-weight:850;letter-spacing:-.04em;line-height:1}
+.prize.win .pl{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;font-size:.9rem}
+.d-win{position:absolute;top:10px;right:12px;z-index:2;display:inline-flex;align-items:center;gap:6px;background:linear-gradient(135deg,#ffe28a,#f2a900);color:#4a3000;font-weight:800;font-size:.78rem;border-radius:999px;padding:5px 12px;box-shadow:0 8px 16px -8px rgba(170,110,0,.8)}
+.d-win .i{width:15px;height:15px}
+.decimo.won{box-shadow:0 0 0 2px #f2b429,0 22px 40px -20px rgba(190,130,0,.65)}
+.decimo.won .d-date{margin-right:112px}

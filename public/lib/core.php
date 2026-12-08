@@ -87,7 +87,7 @@ function db(): PDO {
 function migrate(PDO $pdo): void {
     $v = 0;
     try { $v = (int)$pdo->query("SELECT v FROM app_meta WHERE k = 'schema'")->fetchColumn(); } catch (Throwable $e) { /* primera ejecución */ }
-    if ($v >= 3) return;
+    if ($v >= 4) return;
     if ($v < 1) migrate_v1($pdo);
     // v2: acceso con contraseña
     try { $pdo->exec("ALTER TABLE users ADD COLUMN password_hash VARCHAR(255) NOT NULL DEFAULT ''"); } catch (Throwable $e) { /* ya existe */ }
@@ -95,7 +95,11 @@ function migrate(PDO $pdo): void {
     foreach (['bought_by', 'held_by'] as $col) {
         try { $pdo->exec("ALTER TABLE tickets ADD COLUMN $col VARCHAR(80) NOT NULL DEFAULT ''"); } catch (Throwable $e) { /* ya existe */ }
     }
-    $pdo->exec("UPDATE app_meta SET v = '3' WHERE k = 'schema'");
+    // v4: caché de comprobación de premios
+    $sqlite = cfg('db_driver') === 'sqlite';
+    $tail = $sqlite ? '' : ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
+    $pdo->exec("CREATE TABLE IF NOT EXISTS prize_cache (number VARCHAR(5) NOT NULL, draw_year INT NOT NULL, status INT NOT NULL DEFAULT 0, premio DOUBLE NOT NULL DEFAULT 0, pending INT NOT NULL DEFAULT 1, fetched_at BIGINT NOT NULL, PRIMARY KEY (number, draw_year))$tail");
+    $pdo->exec("UPDATE app_meta SET v = '4' WHERE k = 'schema'");
 }
 
 function migrate_v1(PDO $pdo): void {

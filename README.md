@@ -22,3 +22,9 @@ tests/smoke.sh
 
 ## Ajustes (en `lib/core.php`, `cfg()`)
 `draw_date`, `entries_close` (cierre de altas), `min_k` (mínimo de personas para mostrar estadísticas de comunidad), `scan_user_daily`, `scan_global_daily`.
+
+## Comprobación de premios
+Desde las 00:00 del día del sorteo y durante 45 días, la lista consulta cada minuto la fuente de resultados (`api.elpais.com/ws/LoteriaNavidadPremiados?n=NÚMERO`, con caché de 60 s en la tabla `prize_cache`) y marca los décimos premiados.
+- El importe que devuelve la fuente se divide entre `prizes_divisor` (por defecto 10, es decir, por serie de 10 décimos) y se multiplica por lo jugado / 20. **Hay que confirmarlo el día del sorteo** con un premio real y ajustar `prizes_divisor` si hiciera falta.
+- Respaldo manual: `public/data/premios.json` con `{"24487": 4000000}` (mismo formato que la fuente) tiene prioridad sobre la fuente.
+- Pruebas: `prizes_force_year` y `prizes_url` en la configuración.

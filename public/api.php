@@ -3,6 +3,7 @@ define('APP', 1);
 require __DIR__ . '/lib/core.php';
 require __DIR__ . '/lib/history.php';
 require __DIR__ . '/lib/ocr.php';
+require __DIR__ . '/lib/prizes.php';
 
 mb_internal_encoding('UTF-8');
 $method = $_SERVER['REQUEST_METHOD'];
@@ -321,10 +322,35 @@ try {
             $have->execute([$u['id'], $ay, $t['number']]);
             if ($have->fetchColumn() > 0) { $skipped++; continue; }
             // Se copian número, importe, con quién se comparte y lugar de compra. La serie y la fracción cambian cada año.
-            $ins->execute([$u['id'], $t['number'], '', '', $t['amount'], $t['shared_with'], '', $t['bought_by'] ?? '', $t['held_by'] ?? '', $t['bought_at'], $t['province'], $t['locality'], '', null, 'import', 0, $ay, now()]);
+            $ins->execute([$u['id'], $t['number'], '', '', $t['amount'], $t['shared_with'], '', $t['bought_by'] ?? '', $t['held_by'] ?? '', $t['bought_at'], $t['province'], $t['locality'], $t['notes'], null, 'import', 0, $ay, now()]);
             $imported++;
         }
         out(['ok' => true, 'imported' => $imported, 'skipped' => $skipped]);
+    }
+
+    case 'GET prizes': {
+        $u = require_user();
+        $d = prize_draw();
+        if (!$d) { $nx = active_draw(); out(['ok' => true, 'open' => false, 'date' => $nx['date'], 'starts' => strtotime($nx['date'] . ' 00:00:00')]); }
+        if (!rate_hit('prizes_user:' . $u['id'], 30, 60)) fail('Demasiadas comprobaciones seguidas. Espera un minuto.', 429);
+        $y = (int)$d['year'];
+        $q = db()->prepare('SELECT id, number, amount FROM tickets WHERE user_id = ? AND draw_year = ? ORDER BY id LIMIT 60');
+        $q->execute([$u['id'], $y]);
+        $rows = $q->fetchAll();
+        $res = $rows ? prizes_lookup(array_column($rows, 'number'), $y) : [];
+        $div = max(1.0, (float)cfg('prizes_divisor', 10));
+        $items = []; $total = 0.0; $won = 0; $final = true;
+        foreach ($rows as $t) {
+            $r = $res[$t['number']] ?? ['pending' => true, 'status' => 0, 'premio' => 0];
+            $pending = !empty($r['pending']) || (int)$r['status'] === 0 && $r['premio'] <= 0;
+            if ($pending || (int)$r['status'] < 4) $final = false;
+            $per = round($r['premio'] / $div, 2);
+            $prize = round($per * ((float)$t['amount'] / 20), 2);
+            $state = $pending ? 'pending' : ($r['premio'] > 0 ? 'won' : 'none');
+            if ($state === 'won') { $won++; $total += $prize; }
+            $items[] = ['id' => (int)$t['id'], 'number' => $t['number'], 'state' => $state, 'per_decimo' => $state === 'won' ? $per : 0, 'prize' => $state === 'won' ? $prize : 0, 'provisional' => (int)$r['status'] < 4];
+        }
+        out(['ok' => true, 'open' => true, 'year' => $y, 'date' => $d['date'], 'items' => $items, 'won' => $won, 'total' => round($total, 2), 'final' => $final && $rows, 'checked_at' => time()]);
     }
 
     case 'GET insights': {

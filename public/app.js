@@ -28,6 +28,7 @@ const ICONS = {
   gift: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M5 12v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8"/><path d="M12 8c-1.5-3.5-5-4-5-1.8C7 8 9.5 8 12 8zm0 0c1.5-3.5 5-4 5-1.8C17 8 14.5 8 12 8z"/>',
   users: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M16 5.2a3 3 0 0 1 0 5.6M18 14.8c1.9.7 3 2.4 3 5.2"/>',
   pin: '<path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0V4zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8M9.5 17h5"/>',
   pencil: '<path d="M4 20l1-4L16.5 4.5a2 2 0 0 1 3 3L8 19l-4 1zM14 7l3 3"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   download: '<path d="M12 4v11M7 11l5 5 5-5M4 20h16"/>',
@@ -170,11 +171,13 @@ function decimoHtml(t, o = {}) {
   if (t.shared_with && amt !== null && amt < 20) tg('users', 'Con ' + t.shared_with);
   const where = [t.bought_at, t.locality, t.province_name].filter(Boolean).join(' · ');
   if (where) tg('pin', where);
+  const pz = S.prizeMap && S.prizeMap[t.id], won = pz && pz.state === 'won';
   const attrs = o.static ? '' : `tabindex="0" role="button" data-id="${t.id}" aria-label="Décimo ${esc(num)}"`;
-  return `<article class="decimo ${o.lg ? 'lg' : ''} ${o.static ? 'static' : ''}" ${attrs}>
+  return `<article class="decimo ${o.lg ? 'lg' : ''} ${o.static ? 'static' : ''} ${won ? 'won' : ''}" ${attrs}>
+    ${won ? `<div class="d-win">${ic('trophy')}¡Premio! ${eur.format(pz.prize)}${pz.provisional ? ' · provisional' : ''}</div>` : ''}
     <div class="d-stub"><span>Décimo · Navidad ${esc(year)}</span></div>
     <div class="d-body">
-      <div class="d-head"><span class="d-kicker">Sorteo Extraordinario de Navidad</span><span class="d-date">${dotsFor(year)}</span></div>
+      <div class="d-head"><span class="d-kicker" title="${esc(t.notes || 'Sorteo Extraordinario de Navidad')}">${esc(t.notes || 'Sorteo Extraordinario de Navidad')}</span><span class="d-date">${dotsFor(year)}</span></div>
       <div class="d-num" aria-label="Número ${esc(num)}">${digits}</div>
       <div class="d-meta"><div><small>Serie</small><b>${esc(t.series || '—')}</b></div><div><small>Fracción</small><b>${esc(t.fraction || '—')}</b></div>${amt !== null ? `<div class="d-stamp"><small>Juego</small><b>${eur.format(amt)}</b></div>` : ''}</div>
       <div class="d-tags">${tags.join('')}</div>
@@ -339,6 +342,7 @@ async function viewList() {
       ${isActive ? `<div class="grid2" style="max-width:420px;margin:0 auto"><button class="btn sm" data-tab="add">${ic('plus')} Añadir décimo</button>
         ${canImport ? `<button class="btn sec sm" id="imp">${ic('copy')} Importar de otro año</button>` : ''}</div>` : ''}</div>`;
   shell('Mis décimos', isActive ? 'Sorteo de Navidad ' + S.year : 'Lista de ' + S.year, `
+    <div id="prizeBox"></div>
     ${isActive ? '' : `<div class="banner"><span>Estás viendo la lista de ${S.year}. Los años anteriores solo se pueden consultar o borrar.</span><button class="btn sm green" id="back">Ir a ${S.activeYear}</button></div>`}
     <div class="bento">
       <section class="card hero span2"><div><span class="pill">${ic('calendar')} ${esc(di.date)}</span><h2>${esc(di.big)}</h2><p>${esc(di.text)}</p></div>
@@ -350,18 +354,40 @@ async function viewList() {
   $$('[data-tab="add"]', $('.content')).forEach(b => b.onclick = () => go('add'));
   if ($('#back')) $('#back').onclick = () => { S.year = S.activeYear; S.tickets = null; S.stats = null; render(); };
   if ($('#imp')) $('#imp').onclick = openImport;
+  clearTimeout(S.pzT); S.repaint = null; checkPrizes();
   if (T.length) {
     const paint = () => {
       const q = S.filter.q.replace(/\D/g, '');
       const list = T.filter(t => (!q || t.number.includes(q)) && ({ all: true, gift: !!t.gift_from, shared: t.amount < 20, photo: !!t.photo_id }[S.filter.chip]));
       $('#grid').innerHTML = list.length ? list.map(t => decimoHtml(t)).join('') : `<div class="card empty" style="grid-column:1/-1"><b>Sin resultados</b><p>Prueba con otro filtro.</p></div>`;
     };
-    paint();
+    paint(); S.repaint = paint;
     $('#q').oninput = e => { S.filter.q = e.target.value; paint(); };
     $('#chips').onclick = e => { const b = e.target.closest('.chip'); if (!b) return; S.filter.chip = b.dataset.c; $$('#chips .chip').forEach(c => c.classList.toggle('on', c === b)); paint(); };
     $('#grid').onclick = e => { const d = e.target.closest('.decimo'); if (d) openTicket(+d.dataset.id); };
     $('#grid').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { const d = e.target.closest('.decimo'); if (d) { e.preventDefault(); openTicket(+d.dataset.id); } } };
   }
+}
+
+/* ---------- Comprobación de premios (el día del sorteo y los 45 días siguientes) ---------- */
+async function checkPrizes() {
+  const box = $('#prizeBox'); if (!box || S.tab !== 'list') return;
+  const r = await api('prizes');
+  if (!r.ok || !r.open || r.year !== S.year || !$('#prizeBox')) return;
+  S.prizes = r; S.prizeMap = Object.fromEntries(r.items.map(i => [i.id, i]));
+  if (S.repaint) S.repaint();
+  const hm = new Date(r.checked_at * 1000).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+  const prov = r.items.some(i => i.state === 'won' && i.provisional);
+  let html;
+  if (!r.items.length) html = '';
+  else if (r.won) html = `<div class="card prize win"><div class="tr">${ic('trophy')}</div><div><h2>¡Te ha tocado!</h2><div class="amt">${eur.format(r.total)}</div>
+      <div class="pl">${r.items.filter(i => i.state === 'won').map(i => `<span><b>${esc(i.number.slice(0, 2) + ' ' + i.number.slice(2))}</b> · ${eur.format(i.prize)}</span>`).join('')}</div>
+      <p>${prov ? 'Resultado provisional hasta que se confirme la lista oficial. ' : ''}Para cobrar necesitas el décimo original.</p></div></div>`;
+  else if (r.final) html = `<div class="card prize"><div class="tr">${ic('clover')}</div><div><h2>Sin premio esta vez</h2><p>Ninguno de tus ${r.items.length} décimos ha sido premiado. ¡Suerte el año que viene!</p></div></div>`;
+  else html = `<div class="card prize"><div class="tr live">${ic('sparkles')}</div><div><h2>Comprobando tus décimos…</h2><p>El sorteo está en marcha o se están publicando los resultados. Se actualiza solo cada minuto · última comprobación ${hm}.</p></div></div>`;
+  $('#prizeBox').innerHTML = html;
+  clearTimeout(S.pzT);
+  if (!r.final) S.pzT = setTimeout(checkPrizes, 60000);
 }
 
 /* ---------- Importar la lista de otro año ---------- */
@@ -371,7 +397,7 @@ async function openImport() {
   let from = srcYears[0].year, items = [];
   const d = openSheet(`
     <div class="row-between" style="margin-bottom:6px"><h3>Importar a la lista de ${S.activeYear}</h3><button class="x" id="x" aria-label="Cerrar">${ic('x')}</button></div>
-    <p class="muted" style="margin:0 0 12px">Elige de qué año y qué décimos copiar. Se copian número, importe, con quién lo compartes y dónde lo compraste. <b>La serie y la fracción cambian cada año</b>, así que no se copian; tampoco la foto.</p>
+    <p class="muted" style="margin:0 0 12px">Elige de qué año y qué décimos copiar. Se copian número, nombre, importe, con quién lo compartes y dónde lo compraste. <b>La serie y la fracción cambian cada año</b>, así que no se copian; tampoco la foto.</p>
     <div class="chips" id="yc" style="margin-bottom:12px">${srcYears.map(y => `<button class="chip ${y.year === from ? 'on' : ''}" data-y="${y.year}">${y.year} · ${y.n}</button>`).join('')}</div>
     <label class="check" style="margin:6px 0 10px"><input type="checkbox" id="all" checked><span><b>Seleccionar todos</b></span></label>
     <div id="il" style="max-height:38dvh;overflow:auto"><div class="spin"></div></div>
@@ -418,7 +444,6 @@ async function openTicket(id) {
       ${t.held_by ? `<div>${ic('user')}<span>Lo tiene ${esc(t.held_by)}</span></div>` : ''}
       ${t.gift_from ? `<div>${ic('gift')}<span>Regalo de ${esc(t.gift_from)}</span></div>` : ''}
       ${where ? `<div>${ic('pin')}<span>${esc(where)}</span></div>` : ''}
-      ${t.notes ? `<div>${ic('info')}<span>${esc(t.notes)}</span></div>` : ''}
       <div>${ic('calendar')}<span>Guardado el ${new Date(t.created_at).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })}${t.method === 'import' ? ' · importado de otro año' : ''}</span></div>
     </div>
     <h3 style="font-size:1rem;margin-top:6px">Curiosidades del número</h3>
@@ -694,7 +719,8 @@ function addForm() {
       ${A.preview ? `<div class="stack sticky"><img class="thumb" alt="Foto del décimo" src="${A.preview}" style="margin:0"><p class="muted center" style="margin:0;font-size:.8rem">${A.editId ? 'Foto guardada de este décimo.' : 'Revisa los datos leídos.'}</p></div>` : ''}
       <div class="stack">
         <div class="card"><h2>Décimo</h2>
-          <div class="fld" style="margin-top:0"><label for="number">Número (5 cifras) *</label>
+          <div class="fld" style="margin-top:0"><label for="notes">Nombre del décimo <small>(opcional · sustituye al título del décimo)</small></label><div class="field"><input id="notes" type="text" maxlength="60" value="${esc(D.notes || '')}" placeholder="Ej.: El de la abuela, Peña del bar…"></div></div>
+          <div class="fld"><label for="number">Número (5 cifras) *</label>
             <div class="field"><input id="number" class="big" type="text" inputmode="numeric" maxlength="5" placeholder="·····" value="${esc(D.number || '')}"></div></div>
           <div class="grid2"><div class="fld"><label for="series">Serie <small>(opcional)</small></label><div class="field"><input id="series" type="text" inputmode="numeric" maxlength="3" value="${esc(D.series || '')}"></div></div>
             <div class="fld"><label for="fraction">Fracción <small>(1–10)</small></label><div class="field"><input id="fraction" type="text" inputmode="numeric" maxlength="2" value="${esc(D.fraction || '')}"></div></div></div></div>
@@ -704,14 +730,14 @@ function addForm() {
           <div class="fld ${isPreset ? 'hidden' : ''}" id="amtBox"><div class="field"><input id="amount" type="text" inputmode="decimal" placeholder="Importe en € (máximo 20)" value="${isPreset ? '' : esc(D.amount)}"></div></div>
           <div class="fld ${+D.amount < 20 ? '' : 'hidden'}" id="sharedBox"><label for="shared_with">Compartido con <small>(opcional)</small></label>
             <div class="field"><input id="shared_with" type="text" maxlength="80" value="${esc(D.shared_with || '')}" placeholder="Ej.: mi hermana, el trabajo…"></div></div></div>
-        <div class="card"><h2>Origen y notas</h2>
+        <div class="card"><h2>Origen</h2>
           <div class="grid2"><div class="fld" style="margin-top:0"><label for="bought_by">Comprado por <small>(opcional)</small></label><div class="field"><input id="bought_by" type="text" maxlength="80" value="${esc(D.bought_by || '')}"></div></div>
             <div class="fld" style="margin-top:0"><label for="gift_from">Regalado por <small>(opcional)</small></label><div class="field"><input id="gift_from" type="text" maxlength="80" value="${esc(D.gift_from || '')}"></div></div></div>
           <div class="fld"><label for="held_by">Lo tiene <small>(quién guarda el décimo)</small></label><div class="field"><input id="held_by" type="text" maxlength="80" value="${esc(D.held_by || '')}"></div></div>
           <div class="fld"><label for="bought_at">Dónde se compró <small>(opcional)</small></label><div class="field"><input id="bought_at" type="text" maxlength="120" value="${esc(D.bought_at || '')}" placeholder="Administración, bar, web…"></div></div>
           <div class="grid2">${pickerHtml('province', 'Provincia <small>(opcional)</small>', { value: D.province, text: pname(), placeholder: 'Selecciona provincia' })}
             ${pickerHtml('locality', 'Localidad <small>(opcional)</small>', { disabled: true, placeholder: 'Elige antes una provincia' })}</div>
-          <div class="fld"><label for="notes">Observaciones <small>(opcional)</small></label><textarea id="notes" maxlength="500">${esc(D.notes || '')}</textarea></div></div>
+</div>
         <div class="err" id="err" role="alert"></div>
         <button class="btn" id="save">${ic('check')} ${A.editId ? 'Guardar cambios' : 'Guardar décimo'}</button>
         ${A.photoId ? `<button type="button" class="btn ghost" id="manual">La lectura no es correcta: pasar a modo manual</button>` : ''}
@@ -914,7 +940,7 @@ function viewAccount() {
     const r = await api('account/password', { method: 'POST', json: { current_password: $('#pw0').value, new_password: $('#pw1').value } });
     if (r.ok) { $('#pw0').value = $('#pw1').value = ''; $('#err0').textContent = ''; toast('Contraseña cambiada'); } else $('#err0').textContent = r.error;
   };
-  $('#out').onclick = async () => { await api('auth/logout', { method: 'POST', json: {} }); S.user = null; S.tickets = null; S.stats = null; S.cmpData = null; render(); };
+  $('#out').onclick = async () => { await api('auth/logout', { method: 'POST', json: {} }); S.user = null; S.tickets = null; S.stats = null; S.cmpData = null; S.prizeMap = null; S.prizes = null; render(); };
   $('#exp').onclick = async () => {
     const r = await api('account/export');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' })); a.download = 'mis-datos-decimos.json'; a.click();
