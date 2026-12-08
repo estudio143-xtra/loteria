@@ -8,7 +8,7 @@ const S = {
   stats: null, statsTab: 'mine', cmp: { a: 0, b: 0, scope: 'mine' }, cmpData: null,
   login: { mode: 'login', email: '' }, add: null, filter: { q: '', chip: 'all' }, muni: {}, locks: 0,
 };
-const eur = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' });
+const eur = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const norm = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -494,10 +494,21 @@ async function prepImage(blob) {
   const url = URL.createObjectURL(blob);
   try {
     const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
-    const k = Math.min(2, 2000 / Math.max(img.width, img.height));
-    const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-    const x = c.getContext('2d'); x.filter = 'grayscale(1) contrast(1.45)'; x.drawImage(img, 0, 0, c.width, c.height);
-    return c;
+    const k = Math.min(2.5, 2200 / Math.max(img.width, img.height));
+    const mk = (filter) => { const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      const x = c.getContext('2d', { willReadFrequently: true }); x.filter = filter; x.drawImage(img, 0, 0, c.width, c.height); return c; };
+    const gray = mk('grayscale(1) contrast(1.5)');
+    // binarización con umbral de Otsu
+    const bin = mk('grayscale(1)'); const bx = bin.getContext('2d', { willReadFrequently: true });
+    const id = bx.getImageData(0, 0, bin.width, bin.height), d = id.data, hist = new Array(256).fill(0);
+    for (let n = 0; n < d.length; n += 4) hist[d[n]]++;
+    const tot = d.length / 4; let sum = 0; for (let t = 0; t < 256; t++) sum += t * hist[t];
+    let sB = 0, wB = 0, best = 0, th = 128;
+    for (let t = 0; t < 256; t++) { wB += hist[t]; if (!wB) continue; const wF = tot - wB; if (!wF) break; sB += t * hist[t];
+      const mB = sB / wB, mF = (sum - sB) / wF, v = wB * wF * (mB - mF) * (mB - mF); if (v > best) { best = v; th = t; } }
+    for (let n = 0; n < d.length; n += 4) { const v = d[n] > th ? 255 : 0; d[n] = d[n + 1] = d[n + 2] = v; }
+    bx.putImageData(id, 0, 0);
+    return { gray, bin };
   } finally { URL.revokeObjectURL(url); }
 }
 function parseDecimo(text) {
@@ -531,20 +542,41 @@ function validateLocal(r) {
   if (r.lottery === 'navidad' && r.date === draw && r.number) return { status: 'ok', message: null };
   return { status: 'unverified', message: `No he podido confirmar del todo que sea el sorteo de Navidad ${y}. Revisa los datos antes de guardar.` };
 }
+/* Candidatos de 5 cifras a partir de las palabras detectadas: gana el texto numérico más grande y seguro */
+function numberCandidates(data) {
+  const out = new Map(), words = (data.words || []).filter(w => w.text && w.bbox);
+  const add = (n, w, boost = 1) => { const h = w.bbox.y1 - w.bbox.y0, sc = h * Math.max(0.3, (w.confidence || 50) / 100) * boost; out.set(n, (out.get(n) || 0) + sc); };
+  words.forEach((w, i) => {
+    const dg = w.text.replace(/\D/g, '');
+    if (dg.length === 5 && /^\D*\d{5}\D*$/.test(w.text.replace(/\s/g, ''))) add(dg, w);
+    const nx = words[i + 1];
+    if (nx && dg.length >= 2 && dg.length <= 3) {
+      const d2 = nx.text.replace(/\D/g, ''), sameLine = Math.abs((nx.bbox.y0 + nx.bbox.y1) - (w.bbox.y0 + w.bbox.y1)) < (w.bbox.y1 - w.bbox.y0);
+      if (sameLine && dg.length + d2.length === 5 && nx.text.replace(/\d/g, '').length <= 1) add(dg + d2, w, 0.8);
+    }
+  });
+  return out;
+}
 async function ocrLocal(blob, onProgress) {
   const w = await getTess(onProgress);
-  const canvas = await prepImage(blob);
-  await w.setParameters({ tessedit_pageseg_mode: '11', tessedit_char_whitelist: '', preserve_interword_spaces: '1' });
-  const { data } = await w.recognize(canvas);
-  let r = parseDecimo(data.text);
-  if (!r.number) {
-    await w.setParameters({ tessedit_pageseg_mode: '11', tessedit_char_whitelist: '0123456789' });
-    const d2 = await w.recognize(canvas);
-    const n = parseDecimo(d2.data.text).number;
-    await w.setParameters({ tessedit_char_whitelist: '' });
-    if (n) r.number = n;
-  }
-  return { read: r, ...validateLocal(r) };
+  const { gray, bin } = await prepImage(blob);
+  const cand = new Map(); let raw = '';
+  const run = async (canvas, digits) => {
+    await w.setParameters({ tessedit_pageseg_mode: '11', tessedit_char_whitelist: digits ? '0123456789' : '', preserve_interword_spaces: '1' });
+    const { data } = await w.recognize(canvas);
+    raw += '\n' + data.text;
+    numberCandidates(data).forEach((v, k) => cand.set(k, (cand.get(k) || 0) + v));
+  };
+  await run(gray, false);
+  await run(bin, false);
+  if (!cand.size) { await run(gray, true); await run(bin, true); }
+  await w.setParameters({ tessedit_char_whitelist: '' });
+  const r = parseDecimo(raw);
+  const near = String(raw).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().match(/N[UO]?MERO\D{0,6}(\d{2}\s?\d{3})(?!\d)/);
+  if (near) { const n = near[1].replace(/\s/g, ''); cand.set(n, (cand.get(n) || 0) * 1.5 + 1); }
+  const top = [...cand.entries()].sort((a, b) => b[1] - a[1])[0];
+  if (top) r.number = top[0];
+  return { read: r, raw: raw.replace(/\n{2,}/g, '\n').trim(), ...validateLocal(r) };
 }
 
 async function startScan(file) {
@@ -563,7 +595,7 @@ async function startScan(file) {
       const lr = await ocrLocal(sh.blob, pc => { const el = document.getElementById('scpct'); if (el) el.textContent = pc + ' %'; });
       if (S.add.token !== token) return;
       if (lr.status === 'rejected') { S.add = { step: 'rejected', message: lr.message }; return render(); }
-      S.add = { step: 'form', photoId: r.photo_id, preview: sh.preview, ocrStatus: lr.status, manual: false, notice: lr.read.number ? lr.message : 'No he podido leer el número con claridad. Escríbelo tú o prueba con otra foto.',
+      S.add = { step: 'form', photoId: r.photo_id, preview: sh.preview, ocrStatus: lr.status, manual: false, raw: lr.raw, notice: lr.read.number ? lr.message : 'No he podido leer el número con claridad. Escríbelo tú o prueba con otra foto.',
         data: { number: lr.read.number || '', series: lr.read.series || '', fraction: lr.read.fraction || '' } };
       return render();
     } catch (e) {
@@ -610,6 +642,7 @@ function addForm() {
   const pname = () => (provs.find(p => p.v === D.province) || {}).l || '';
   shell('Datos del décimo', A.manual ? 'Introducción manual' : 'Revisa lo que he leído', `
     ${A.notice ? `<div class="notice ${A.ocrStatus === 'ok' ? 'ok' : ''}">${ic('info')}<span>${esc(A.notice)}</span></div>` : ''}
+    ${A.raw ? `<details class="diag"><summary>Ver lo que ha leído la cámara</summary><pre>${esc(A.raw)}</pre></details>` : ''}
     <form id="f" class="formgrid ${A.preview ? '' : 'solo'}" autocomplete="off" novalidate>
       ${A.preview ? `<div class="stack sticky"><img class="thumb" alt="Foto del décimo" src="${A.preview}" style="margin:0"><p class="muted center" style="margin:0;font-size:.8rem">Revisa los datos leídos. Una vez guardado no se puede editar, solo borrar.</p></div>` : ''}
       <div class="stack">
