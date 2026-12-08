@@ -583,3 +583,28 @@ dialog.sheet[open]::backdrop{animation:fadeIn .3s}
 
 @media (min-width:900px){.brand b{display:block;font-size:1.9rem;font-weight:850;letter-spacing:-.045em;color:var(--accent);line-height:1;padding:6px 0 4px}}
 .auth-hero .lg{font-size:1.9rem;font-weight:850;letter-spacing:-.045em;color:#fff}
+
+/* ============ Resumen simplificado ============ */
+.bento{gap:12px}
+.hero{min-height:0!important;padding:20px 22px!important;gap:12px}
+.hero h2{font-size:2rem;margin:8px 0 0}
+.hero p{font-size:.9rem}
+.hero .pill{font-size:.72rem;padding:4px 10px}
+.ring{width:78px;height:78px}.ring .in b{font-size:1.25rem}.ring .in small{font-size:.62rem}
+.kpi{padding:14px 18px;gap:2px;justify-content:center}
+.kpi .ico{display:none}
+.kpi .lb{margin:0;font-size:.82rem;font-weight:600;color:var(--muted)}
+.kpi .v{font-size:1.55rem}
+.kpi .ft{background:none;padding:0;color:var(--muted);font-weight:600;font-size:.74rem;border-radius:0}
+@media (min-width:1100px){.bento{grid-template-columns:2fr repeat(4,minmax(0,1fr))}.span2{grid-column:span 1}}
+.toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:22px 0 12px}
+.toolbar h2{font-size:1.15rem}
+.filters{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.filters .chip{min-height:44px;padding:0 18px}
+.filters .search{flex:0 1 300px;min-width:200px}
+.filters .search input{min-height:44px;border-radius:999px;border:0;box-shadow:var(--sh1)}
+.decimos{margin-top:18px!important}
+.bento{align-items:stretch!important}
+.hero .pill{white-space:nowrap}
+@media (min-width:1100px){.bento{grid-template-columns:3fr repeat(4,minmax(0,1fr))}}
+@media (min-width:900px){.bento .hero{grid-row:auto}}

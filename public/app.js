@@ -330,9 +330,9 @@ async function viewList() {
   const C = 276.46;
   const body = T.length ? `
     <div class="toolbar"><h2>Tu colección</h2>
-      <div class="field has-lead search"><span class="lead">${ic('search')}</span><input id="q" type="search" inputmode="numeric" placeholder="Buscar número…" value="${esc(S.filter.q)}" aria-label="Buscar número"></div>
       ${canImport ? `<button class="btn sec sm" id="imp">${ic('copy')} Importar de otro año</button>` : ''}</div>
-    <div class="chips" id="chips">${[['all', 'Todos'], ['gift', 'Regalados'], ['shared', 'Compartidos'], ['photo', 'Con foto']].map(([k, l]) => `<button class="chip ${S.filter.chip === k ? 'on' : ''}" data-c="${k}">${l}</button>`).join('')}</div>
+    <div class="filters"><div class="chips" id="chips">${[['all', 'Todos'], ['gift', 'Regalados'], ['shared', 'Compartidos'], ['photo', 'Con foto']].map(([k, l]) => `<button class="chip ${S.filter.chip === k ? 'on' : ''}" data-c="${k}">${l}</button>`).join('')}</div>
+      <div class="field has-lead search"><span class="lead">${ic('search')}</span><input id="q" type="search" inputmode="numeric" placeholder="Buscar número…" value="${esc(S.filter.q)}" aria-label="Buscar número"></div></div>
     <div class="decimos" id="grid" style="margin-top:18px"></div>` : `
     <div class="card empty" style="margin-top:14px">${emptyArt()}<b>${isActive ? 'Tu lista de ' + S.year + ' está vacía' : 'No hay décimos en ' + S.year}</b>
       <p>${isActive ? 'Añade tu primer décimo con la cámara o escribiendo el número.' : 'Aquí no guardaste ningún décimo.'}</p>
@@ -345,7 +345,7 @@ async function viewList() {
         <div class="ring" aria-hidden="true"><svg viewBox="0 0 100 100"><circle class="tr" cx="50" cy="50" r="44" fill="none" stroke-width="9"/><circle class="pg" cx="50" cy="50" r="44" fill="none" stroke-width="9" stroke-dasharray="${C}" stroke-dashoffset="${(C * (1 - di.p)).toFixed(1)}"/></svg>
         <div class="in"><div><b>${di.ringBig}</b><br><small>${di.ringSmall}</small></div></div></div></section>
       ${kpi('cards', 'Décimos', T.length, '', 'g')}${kpi('wallet', 'Jugado', eur.format(total), '', 'y')}
-      ${kpi('hash', 'Terminaciones', ends, 'distintas', 'b')}${kpi('gift', 'Regalados', gifts, '', 'r')}
+      ${kpi('hash', 'Terminaciones', ends, '', 'b')}${kpi('gift', 'Regalados', gifts, '', 'r')}
     </div>${body}`, { year: true });
   $$('[data-tab="add"]', $('.content')).forEach(b => b.onclick = () => go('add'));
   if ($('#back')) $('#back').onclick = () => { S.year = S.activeYear; S.tickets = null; S.stats = null; render(); };
