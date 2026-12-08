@@ -33,3 +33,6 @@ Desde las 00:00 del día del sorteo y durante 45 días, la lista consulta cada m
 
 Secrets opcionales de GitHub (si no existen, se usa `mail()` de PHP): `MAIL_MODE` (`smtp` | `brevo` | `resend` | `mail` | `log`), `MAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_SECURE` (`tls`|`ssl`|`none`), `MAIL_API_KEY` (Brevo/Resend) y `ADMIN_KEY`.
 Prueba real: `https://loterias.uncutmakers.com/api.php?r=mailtest&to=TU_CORREO&key=ADMIN_KEY`.
+
+### Gmail / Google Workspace
+`MAIL_MODE=smtp`, `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `SMTP_SECURE=tls`, `SMTP_USER=<cuenta completa>`, `SMTP_PASS=<contraseña de aplicación de 16 caracteres>` y `MAIL_FROM=<la misma cuenta o un alias "Enviar como" verificado>`. Requiere verificación en dos pasos activa en la cuenta.

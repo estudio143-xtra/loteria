@@ -659,3 +659,6 @@ dialog.sheet[open]::backdrop{animation:fadeIn .3s}
 @media (min-width:900px){.brand{padding:4px 10px 18px}}
 .logo-chip{display:inline-flex;background:#fff;border-radius:18px;padding:12px 18px;box-shadow:0 14px 30px -16px rgba(40,20,120,.5)}
 .logo-chip img{display:block;height:48px;width:auto}
+
+.head-logo{display:block;height:34px;width:auto;margin:0 0 8px}
+@media (min-width:900px){.head-logo{display:none}}

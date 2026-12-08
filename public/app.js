@@ -210,7 +210,7 @@ function shell(title, sub, inner, { year = false } = {}) {
       <div class="grow"></div><div class="who">${esc(S.user?.email || '')}</div>
     </aside>
     <div class="main">
-      <header class="page-head"><div><h1>${title}</h1>${sub ? `<p class="sub">${sub}</p>` : ''}</div>
+      <header class="page-head"><div><img class="head-logo" src="icons/logo-uncut.svg" alt="Uncut Makers"><h1>${title}</h1>${sub ? `<p class="sub">${sub}</p>` : ''}</div>
         <div class="acts-r">${pill}<button class="avatar" data-tab="account" aria-label="Cuenta">${esc(initial)}</button></div></header>
       <main class="content">${inner}</main>
     </div>
