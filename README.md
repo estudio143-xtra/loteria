@@ -12,7 +12,7 @@ Lectura de fotos: por defecto se hace en el navegador con Tesseract.js (carpeta 
 Las tablas se crean solas en la primera petición (`public/lib/core.php`, `migrate()`).
 
 ## Datos externos
-- `public/data/history.csv` (`year,first,second,third`): premios mayores históricos. Sin él solo se muestran curiosidades del propio número.
+- `public/data/history.csv` (`year,first,second,third`): premios mayores 2000–2025, extraídos de elgordo.net. Sin él solo se muestran curiosidades del propio número.
 - `public/data/municipios.json` (`{"28":["Madrid","Getafe",…]}`): 8.132 municipios por código de provincia INE, generado a partir del dataset abierto `codeforspain/ds-organizacion-administrativa` (datos del INE) con los artículos reordenados («Coruña, A» → «A Coruña»).
 
 ## Pruebas locales
