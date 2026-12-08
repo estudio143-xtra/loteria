@@ -72,28 +72,11 @@ async function api(route, { method = 'GET', json, form } = {}) {
 }
 
 /* ---------- Elementos visuales ---------- */
-function bunting() {
-  const cols = ['#d7283a', '#e0a82e', '#0f7a58', '#2a5bd7'];
-  let flags = '';
-  for (let i = 0; i < 22; i++) { const x = i * 30 + 6; flags += `<path d="M${x} 5h24l-12 21z" fill="${cols[i % 4]}" opacity=".92"/>`; }
-  return `<svg class="bunting" viewBox="0 0 660 30" preserveAspectRatio="xMidYMin slice" aria-hidden="true"><path d="M0 5h660" stroke="#d6d9d1" stroke-width="2"/>${flags}</svg>`;
-}
 function emptyArt() {
-  return `<svg class="art" viewBox="0 0 160 110" aria-hidden="true"><g transform="rotate(-9 80 60)"><rect x="20" y="30" width="118" height="62" rx="8" fill="#f1e2bb"/><rect x="20" y="30" width="16" height="62" rx="8" fill="#a91f2a"/></g>
-    <g transform="rotate(5 80 60)"><rect x="24" y="20" width="118" height="62" rx="8" fill="#fbf3dc" stroke="#e0cf9c"/><rect x="24" y="20" width="16" height="62" rx="8" fill="#bd2530"/>
-    ${[0, 1, 2, 3, 4].map(i => `<rect x="${52 + i * 17}" y="40" width="13" height="20" rx="3" fill="#fff" stroke="#c9d3c4"/>`).join('')}</g>
-    <circle cx="14" cy="18" r="4" fill="#e0a82e"/><circle cx="148" cy="30" r="3" fill="#0f7a58"/><circle cx="136" cy="96" r="4" fill="#d7283a"/><circle cx="26" cy="86" r="3" fill="#2a5bd7"/></svg>`;
-}
-function confetti() {
-  if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
-  const box = document.createElement('div'); box.className = 'confetti';
-  const cols = ['#d7283a', '#e0a82e', '#0f7a58', '#2a5bd7', '#ec4656'];
-  for (let i = 0; i < 70; i++) {
-    const p = document.createElement('i');
-    p.style.cssText = `left:${Math.random() * 100}%;background:${cols[i % cols.length]};animation-duration:${2 + Math.random() * 2}s;animation-delay:${Math.random() * .6}s;transform:rotate(${Math.random() * 360}deg)`;
-    box.appendChild(p);
-  }
-  document.body.appendChild(box); setTimeout(() => box.remove(), 4800);
+  return `<svg class="art" viewBox="0 0 160 110" aria-hidden="true"><g transform="rotate(-9 80 60)"><rect x="20" y="30" width="118" height="62" rx="8" fill="#e4dcfb"/><rect x="20" y="30" width="16" height="62" rx="8" fill="#5a2ee0"/></g>
+    <g transform="rotate(5 80 60)"><rect x="24" y="20" width="118" height="62" rx="8" fill="#ffffff" stroke="#d9d0fa"/><rect x="24" y="20" width="16" height="62" rx="8" fill="#6d3df0"/>
+    ${[0, 1, 2, 3, 4].map(i => `<rect x="${52 + i * 17}" y="40" width="13" height="20" rx="3" fill="#fff" stroke="#cfc3fa"/>`).join('')}</g>
+    </svg>`;
 }
 const donut = (pct, label, color = 'var(--accent)') => `<div class="donut-w"><div class="donut" style="--p:${pct};--c:${color}"><b>${pct}%</b></div><span>${label}</span></div>`;
 
@@ -223,6 +206,24 @@ function shell(title, sub, inner, { year = false } = {}) {
   $$('[data-tab]').forEach(b => b.onclick = () => go(b.dataset.tab));
   if (year) $('#yp').onclick = pickYear;
   window.scrollTo(0, 0);
+  countUp($app);
+}
+function countUp(root = document) {
+  if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  $$('.kpi .v', root).forEach(el => {
+    const txt = el.textContent, m = txt.match(/[\d.,]+/);
+    if (!m) return;
+    const dec = (m[0].split(',')[1] || '').length, target = parseFloat(m[0].replace(/\./g, '').replace(',', '.'));
+    if (!isFinite(target) || target === 0) return;
+    const t0 = performance.now(), dur = 900;
+    const f = n => n.toLocaleString('es-ES', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+    const tick = now => {
+      const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      el.textContent = txt.replace(m[0], f(target * e));
+      if (k < 1) requestAnimationFrame(tick); else el.textContent = txt;
+    };
+    requestAnimationFrame(tick);
+  });
 }
 function go(tab) {
   S.tab = tab;
@@ -326,7 +327,7 @@ async function viewList() {
   shell('Mis décimos', isActive ? 'Sorteo de Navidad ' + S.year : 'Lista de ' + S.year, `
     ${isActive ? '' : `<div class="banner"><span>Estás viendo la lista de ${S.year}. Los años anteriores solo se pueden consultar o borrar.</span><button class="btn sm green" id="back">Ir a ${S.activeYear}</button></div>`}
     <div class="bento">
-      <section class="card hero span2">${bunting()}<div><span class="pill">${ic('calendar')} ${esc(di.date)}</span><h2>${esc(di.big)}</h2><p>${esc(di.text)}</p></div>
+      <section class="card hero span2"><div><span class="pill">${ic('calendar')} ${esc(di.date)}</span><h2>${esc(di.big)}</h2><p>${esc(di.text)}</p></div>
         <div class="ring" aria-hidden="true"><svg viewBox="0 0 100 100"><circle class="tr" cx="50" cy="50" r="44" fill="none" stroke-width="9"/><circle class="pg" cx="50" cy="50" r="44" fill="none" stroke-width="9" stroke-dasharray="${C}" stroke-dashoffset="${(C * (1 - di.p)).toFixed(1)}"/></svg>
         <div class="in"><div><b>${di.ringBig}</b><br><small>${di.ringSmall}</small></div></div></div></section>
       ${kpi('cards', 'Décimos', T.length, '', 'g')}${kpi('wallet', 'Jugado', eur.format(total), '', 'y')}
@@ -583,14 +584,14 @@ function addForm() {
     if (!r.ok) { $('#err').textContent = r.error; $('#save').disabled = false; return; }
     S.tickets = null; S.stats = null;
     S.add = { step: 'done', ticket: r.ticket, insights: r.insights };
-    render(); confetti();
+    render();
   };
 }
 
 function addDone() {
   const { ticket: t, insights } = S.add;
   shell('¡Guardado!', 'Tu décimo ya está en la colección', `
-    <div class="formgrid"><div class="stack">${decimoHtml(t, { lg: true, static: true })}
+    <div class="formgrid"><div class="stack"><div class="okmark" aria-hidden="true"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="23" fill="none"/><path d="M15 27l8 8 14-16" fill="none"/></svg></div>${decimoHtml(t, { lg: true, static: true })}
       <button class="btn" id="another">${ic('plus')} Añadir otro décimo</button><button class="btn sec" id="see">Ver mis décimos</button></div>
     <div class="card"><h2>${ic('sparkles')}Curiosidades de tu número</h2>${insightsHtml(insights)}</div></div>`);
   $('#another').onclick = () => { S.add = { step: 'choose' }; render(); };

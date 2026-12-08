@@ -86,7 +86,6 @@ h1,h2,h3{margin:0;letter-spacing:-.02em;line-height:1.15}
 /* Héroe claro con banderines */
 .hero{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:190px;padding:46px 22px 22px;
   background:radial-gradient(260px 160px at 100% 100%,var(--y-bg),transparent 70%),radial-gradient(240px 160px at 0% 100%,var(--g-bg),transparent 70%),var(--surface)}
-.hero .bunting{position:absolute;left:0;right:0;top:0;height:30px;width:100%}
 .hero h2{font-size:2.7rem;font-weight:820;margin:10px 0 2px;letter-spacing:-.045em;display:block}
 .hero p{margin:0;color:var(--ink-2)}
 .pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:5px 12px;font-size:.78rem;font-weight:700;background:var(--y-bg);color:var(--y)}
@@ -314,9 +313,6 @@ input[type=search]::-webkit-search-cancel-button,input[type=search]::-webkit-sea
 .me b{display:block;word-break:break-all}
 
 /* Confeti al guardar */
-.confetti{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:50}
-.confetti i{position:absolute;top:-14px;width:9px;height:14px;border-radius:2px;opacity:.95;animation:fall linear forwards}
-@keyframes fall{to{transform:translateY(105vh) rotate(720deg);opacity:.9}}
 
 @media (min-width:900px){.formgrid.solo{grid-template-columns:minmax(0,640px)}}
 
@@ -383,7 +379,6 @@ body{background:var(--bg)}
 .hero .pill{background:rgba(255,255,255,.2);color:#fff}
 .hero .ring .tr{stroke:rgba(255,255,255,.25)}.hero .ring .pg{stroke:#fff}
 .hero .ring .in b,.hero .ring .in small{color:#fff}
-.hero .bunting{opacity:.95}
 .banner{background:#fff;color:var(--ink-2);box-shadow:var(--shadow)}
 
 /* Gráfico de barras vertical */
@@ -404,3 +399,67 @@ body{background:var(--bg)}
 .tabbar .tab.on{color:var(--accent)}
 .tabbar .fab{background:var(--grad);box-shadow:0 10px 22px -6px rgba(109,61,240,.65),0 0 0 5px var(--bg)}
 .spin{border-top-color:var(--accent)}
+
+/* ============ Décimo (v3, a juego con el panel) ============ */
+.decimo{--ink-d:#1e1b4b;--red:#6d3df0;background:#fff;border:0;border-radius:22px;
+  box-shadow:0 1px 2px rgba(30,27,75,.05),0 14px 30px -18px rgba(70,40,190,.45);transition:transform .25s cubic-bezier(.2,.8,.2,1),box-shadow .25s}
+.decimo:hover{transform:translateY(-4px);box-shadow:0 1px 2px rgba(30,27,75,.05),0 22px 38px -18px rgba(70,40,190,.55)}
+.decimo{grid-template-columns:34px minmax(0,1fr)}
+.d-stub{background:var(--grad);color:#fff}
+.d-stub span{letter-spacing:.28em;opacity:.95}
+.d-stub::after{right:-7px;width:14px;background:radial-gradient(circle at 7px 7px,#fff 4.6px,transparent 5.1px) 0 0/14px 14px repeat-y}
+.d-body{padding:15px 16px 15px 20px;gap:12px}
+.d-kicker{color:var(--accent);letter-spacing:.12em}
+.d-date{color:var(--muted)}
+.dg{background:var(--surface-3);border:0;border-radius:12px;color:var(--ink);font-weight:800;box-shadow:none}
+.dg.e{color:#c4bdea}
+.d-meta small{color:var(--muted)}.d-meta b{color:var(--ink)}
+.d-stamp{position:absolute;right:14px;bottom:14px;transform:none;border:0;background:var(--grad);color:#fff;border-radius:999px;padding:6px 14px;mix-blend-mode:normal;display:flex;align-items:baseline;gap:6px;box-shadow:0 8px 16px -8px rgba(109,61,240,.8)}
+.d-stamp small{display:inline;font-size:.62rem;letter-spacing:.1em;opacity:.85}
+.d-stamp b{font-size:.95rem}
+.d-tag{background:var(--g-bg);color:#4a2bb8}.d-tag.ok{background:#e6f7ee;color:#1a8a54}
+.auth-hero .decimo{transform:rotate(-2deg)}
+
+/* ============ Animaciones ============ */
+@property --p{syntax:'<number>';inherits:false;initial-value:0}
+@keyframes fadeUp{from{opacity:0;transform:translateY(14px)}}
+@keyframes fadeIn{from{opacity:0}}
+@keyframes popIn{from{opacity:0;transform:scale(.94)}}
+@keyframes growX{from{width:0}}
+@keyframes growY{from{transform:scaleY(0)}}
+@keyframes donutIn{from{--p:0}}
+@keyframes ringIn{from{stroke-dashoffset:276.46}}
+@keyframes drawCheck{from{stroke-dashoffset:60}to{stroke-dashoffset:0}}
+@keyframes slideIn{from{opacity:0;transform:translateX(-12px)}}
+.page-head,.side{animation:fadeIn .4s both}
+.content>*{animation:fadeUp .5s cubic-bezier(.2,.8,.2,1) both}
+.content>*:nth-child(2){animation-delay:.06s}.content>*:nth-child(3){animation-delay:.12s}.content>*:nth-child(4){animation-delay:.18s}.content>*:nth-child(5){animation-delay:.24s}
+.bento>*{animation:popIn .5s cubic-bezier(.2,.8,.2,1) both}
+.bento>*:nth-child(2){animation-delay:.07s}.bento>*:nth-child(3){animation-delay:.14s}.bento>*:nth-child(4){animation-delay:.21s}.bento>*:nth-child(5){animation-delay:.28s}
+.cols2>*{animation:fadeUp .55s cubic-bezier(.2,.8,.2,1) both}.cols2>*:nth-child(2){animation-delay:.08s}.cols2>*:nth-child(3){animation-delay:.16s}.cols2>*:nth-child(4){animation-delay:.24s}
+.decimos .decimo{animation:fadeUp .5s cubic-bezier(.2,.8,.2,1) both}
+.decimos .decimo:nth-child(2){animation-delay:.06s}.decimos .decimo:nth-child(3){animation-delay:.12s}.decimos .decimo:nth-child(4){animation-delay:.18s}.decimos .decimo:nth-child(5){animation-delay:.24s}.decimos .decimo:nth-child(n+6){animation-delay:.3s}
+.side .navbtn{animation:slideIn .45s both}.side .navbtn:nth-of-type(2){animation-delay:.05s}.side .navbtn:nth-of-type(3){animation-delay:.1s}.side .navbtn:nth-of-type(4){animation-delay:.15s}
+.vbars .bar-v{transform-origin:bottom;animation:growY .7s cubic-bezier(.2,.8,.2,1) both}
+.vbars .col:nth-child(2) .bar-v{animation-delay:.04s}.vbars .col:nth-child(3) .bar-v{animation-delay:.08s}.vbars .col:nth-child(4) .bar-v{animation-delay:.12s}.vbars .col:nth-child(5) .bar-v{animation-delay:.16s}.vbars .col:nth-child(6) .bar-v{animation-delay:.2s}.vbars .col:nth-child(7) .bar-v{animation-delay:.24s}.vbars .col:nth-child(8) .bar-v{animation-delay:.28s}.vbars .col:nth-child(9) .bar-v{animation-delay:.32s}.vbars .col:nth-child(10) .bar-v{animation-delay:.36s}
+.bar .tk i,.cmp-bar .tk i{animation:growX .9s cubic-bezier(.2,.8,.2,1) both .15s}
+.donut{animation:donutIn 1.1s cubic-bezier(.2,.8,.2,1) both .2s}
+.ring .pg{animation:ringIn 1.2s cubic-bezier(.2,.8,.2,1) both .2s}
+.card{transition:transform .25s cubic-bezier(.2,.8,.2,1),box-shadow .25s}
+.bento .card:hover,.cols2 .card:hover{transform:translateY(-3px);box-shadow:0 18px 34px -20px rgba(70,40,190,.4)}
+.btn{transition:transform .15s,filter .2s,box-shadow .2s,background .2s}
+.btn:hover{transform:translateY(-1px)}.btn:active{transform:scale(.97)}
+.chip,.seg button,.navbtn,.yearpill,.avatar,.opt,.act{transition:background .2s,color .2s,transform .15s,box-shadow .2s}
+.chip:active,.yearpill:active,.act:active{transform:scale(.96)}
+.act:hover{transform:translateY(-3px)}
+.navbtn:hover{transform:translateX(3px)}.navbtn.on:hover{transform:none}
+dialog.sheet[open]{animation:up .35s cubic-bezier(.2,.8,.2,1)}
+dialog.sheet[open]::backdrop{animation:fadeIn .3s}
+#toast{transition:opacity .3s,transform .3s cubic-bezier(.2,.8,.2,1)}
+.okmark{width:76px;height:76px;margin:0 auto 6px;animation:popIn .5s cubic-bezier(.2,1.4,.4,1) both}
+.okmark svg{width:100%;height:100%}
+.okmark circle{fill:var(--g-bg)}
+.okmark path{stroke:var(--accent);stroke-width:4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:60;animation:drawCheck .6s .3s ease-out both}
+.err:not(:empty){animation:fadeUp .3s both}
+.auth-hero>*{animation:fadeUp .6s cubic-bezier(.2,.8,.2,1) both}.auth-hero>*:nth-child(2){animation-delay:.08s}.auth-hero>*:nth-child(3){animation-delay:.16s}.auth-hero>*:nth-child(4){animation-delay:.24s}
+.auth-panel .card{animation:popIn .6s .1s cubic-bezier(.2,.8,.2,1) both}
