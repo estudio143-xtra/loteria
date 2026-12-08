@@ -16,14 +16,22 @@ c(){ curl -s -b "$J" -c "$J" "${H[@]}" "$@"; echo; }
 ok=0; bad=0
 chk(){ if echo "$2" | grep -q "$3"; then ok=$((ok+1)); echo "OK   $1"; else bad=$((bad+1)); echo "FAIL $1 -> $2"; fi; }
 chk ping "$(c $B?r=ping)" '"db":true'
-chk csrf "$(curl -s -X POST $B?r=auth/request)" 'no válida'
-chk sin-consent "$(c -X POST -d '{"email":"a@b.es"}' $B?r=auth/request)" 'privacidad'
-chk request "$(c -X POST -d '{"email":"a@b.es","consent":true}' $B?r=auth/request)" '"ok":true'
-CODE=$(grep -E '^    [0-9]{6}$' "$T/mail.log" | tail -1 | tr -d ' ')
-chk code-malo "$(c -X POST -d '{"email":"a@b.es","code":"000000"}' $B?r=auth/verify)" 'incorrecto'
-chk verify "$(c -X POST -d "{\"email\":\"a@b.es\",\"code\":\"$CODE\"}" $B?r=auth/verify)" '"ok":true'
+chk csrf "$(curl -s -X POST $B?r=auth/login)" 'no válida'
+chk reg-sin-consent "$(c -X POST -d '{"email":"a@b.es","password":"claveSegura1"}' $B?r=auth/register)" 'privacidad'
+chk reg-pass-corta "$(c -X POST -d '{"email":"a@b.es","password":"123","consent":true}' $B?r=auth/register)" 'al menos 8'
+chk registro "$(c -X POST -d '{"email":"a@b.es","password":"claveSegura1","consent":true}' $B?r=auth/register)" '"ok":true'
+chk reg-duplicado "$(c -X POST -d '{"email":"a@b.es","password":"otraClave99","consent":true}' $B?r=auth/register)" 'Ya existe'
 chk me "$(c $B?r=auth/me)" 'a@b.es'
-chk cookie-30d "$(grep -c lt_s $J)" '1'
+chk cookie-sesion "$(grep -c lt_s $J)" '1'
+chk logout-1 "$(c -X POST -d '{}' $B?r=auth/logout)" '"ok":true'
+chk sin-sesion-0 "$(c $B?r=tickets)" 'No has iniciado'
+chk login-mal "$(c -X POST -d '{"email":"a@b.es","password":"incorrecta"}' $B?r=auth/login)" 'incorrectos'
+chk login-sin-usuario "$(c -X POST -d '{"email":"nadie@b.es","password":"claveSegura1"}' $B?r=auth/login)" 'incorrectos'
+chk login "$(c -X POST -d '{"email":"a@b.es","password":"claveSegura1"}' $B?r=auth/login)" '"ok":true'
+chk olvido-no-disponible "$(c -X POST -d '{"email":"a@b.es"}' $B?r=auth/forgot)" 'todavía no está disponible'
+chk cambio-pass-mal "$(c -X POST -d '{"current_password":"x","new_password":"nuevaClave22"}' $B?r=account/password)" 'no es correcta'
+chk cambio-pass "$(c -X POST -d '{"current_password":"claveSegura1","new_password":"nuevaClave22"}' $B?r=account/password)" '"ok":true'
+chk login-pass-nueva "$(c -X POST -d '{"email":"a@b.es","password":"nuevaClave22"}' $B?r=auth/login)" '"ok":true'
 chk num-invalido "$(c -X POST -d '{"number":"123","amount":20}' $B?r=tickets)" '5 cifras'
 chk importe-21 "$(c -X POST -d '{"number":"12345","amount":21}' $B?r=tickets)" 'no superar'
 chk prov-loc-falsa "$(c -X POST -d '{"number":"12345","amount":20,"province":"28","locality":"Inventada"}' $B?r=tickets)" 'Localidad no válida'
@@ -40,7 +48,10 @@ ID=$(c $B?r=tickets | grep -oE '"id":[0-9]+' | head -1 | grep -oE '[0-9]+')
 chk borrar "$(c -X POST -d "{\"id\":$ID}" $B?r=tickets/delete)" '"ok":true'
 chk export "$(c $B?r=account/export)" 'a@b.es'
 chk scan-sin-ocr "$(curl -s -b $J -H 'X-Requested-With: fetch' -F "image=@$ROOT/public/icons/icon-192.png" $B?r=scan)" 'no está activada'
-chk logout "$(c -X POST -d '{}' $B?r=auth/logout)" '"ok":true'
+chk logout-2 "$(c -X POST -d '{}' $B?r=auth/logout)" '"ok":true'
 chk sin-sesion "$(c $B?r=tickets)" 'No has iniciado'
+# migración v1 -> v2 sobre una base ya existente
+php -r 'putenv("LOTERIA_CONFIG='"$T"'/config.php"); define("APP",1); require "'"$ROOT"'/public/lib/core.php"; $p=db(); $p->exec("UPDATE app_meta SET v=\"1\" WHERE k=\"schema\""); echo "v1 forzada\n";' >/dev/null
+chk migra-v2 "$(c -X POST -d '{"email":"a@b.es","password":"nuevaClave22"}' $B?r=auth/login)" '"ok":true'
 kill $SRV 2>/dev/null; rm -rf "$T"
 echo "== $ok correctas, $bad fallidas =="; [ $bad -eq 0 ]

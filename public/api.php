@@ -31,52 +31,65 @@ try {
         if (!isset(provinces()[$p])) fail('Provincia no válida.');
         out(['ok' => true, 'items' => municipalities($p)]);
 
-    /* ---------- Acceso por código (OTP) ---------- */
-    case 'POST auth/request': {
+    /* ---------- Acceso con correo y contraseña ---------- */
+    case 'POST auth/register': {
         $b = body();
         $email = strtolower(trim((string)($b['email'] ?? '')));
+        $pw = (string)($b['password'] ?? '');
         if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 190) fail('Introduce un correo válido.');
+        if (strlen($pw) < 8) fail('La contraseña debe tener al menos 8 caracteres.');
+        if (strlen($pw) > 72) fail('La contraseña no puede superar los 72 caracteres.');
         if (empty($b['consent'])) fail('Debes aceptar la política de privacidad para continuar.');
-        if (!rate_hit('otp_ip:' . client_key(), 20, 3600) || !rate_hit('otp_mail:' . hash('sha256', $email), 5, 3600))
-            fail('Demasiados intentos. Prueba de nuevo en un rato.', 429);
-        $code = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        if (!rate_hit('reg_ip:' . client_key(), 10, 3600)) fail('Demasiados intentos. Prueba de nuevo en un rato.', 429);
         $pdo = db();
-        $pdo->prepare('DELETE FROM login_codes WHERE email = ? OR expires_at < ?')->execute([$email, now()]);
-        $pdo->prepare('INSERT INTO login_codes (email, code_hash, expires_at, attempts, created_at) VALUES (?,?,?,?,?)')
-            ->execute([$email, hash('sha256', $code . '|' . $email), gmdate('Y-m-d H:i:s', time() + 600), 0, now()]);
-        $sent = send_mail($email, 'Tu código de acceso: ' . $code,
-            "Tu código para entrar en Décimos de Navidad es:\n\n    $code\n\nCaduca en 10 minutos. Si no lo has pedido tú, ignora este mensaje.\n");
-        if (!$sent) fail('No se ha podido enviar el correo. Inténtalo más tarde.', 500);
-        out(['ok' => true]);
-    }
-
-    case 'POST auth/verify': {
-        $b = body();
-        $email = strtolower(trim((string)($b['email'] ?? '')));
-        $code = preg_replace('/\D/', '', (string)($b['code'] ?? ''));
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($code) !== 6) fail('Código no válido.');
-        if (!rate_hit('verify_ip:' . client_key(), 40, 3600)) fail('Demasiados intentos.', 429);
-        $pdo = db();
-        $s = $pdo->prepare('SELECT id, code_hash, expires_at, attempts FROM login_codes WHERE email = ? ORDER BY id DESC LIMIT 1');
-        $s->execute([$email]);
-        $row = $s->fetch();
-        if (!$row || $row['expires_at'] < now() || (int)$row['attempts'] >= 5) fail('El código ha caducado o se han agotado los intentos. Pide uno nuevo.');
-        if (!hash_equals($row['code_hash'], hash('sha256', $code . '|' . $email))) {
-            $pdo->prepare('UPDATE login_codes SET attempts = attempts + 1 WHERE id = ?')->execute([$row['id']]);
-            fail('Código incorrecto.');
-        }
-        $pdo->prepare('DELETE FROM login_codes WHERE email = ?')->execute([$email]);
         $s = $pdo->prepare('SELECT id FROM users WHERE email = ?');
         $s->execute([$email]);
-        $uid = $s->fetchColumn();
-        if (!$uid) {
-            $pdo->prepare('INSERT INTO users (email, created_at, last_login_at, consent_at) VALUES (?,?,?,?)')->execute([$email, now(), now(), now()]);
-            $uid = (int)$pdo->lastInsertId();
-        } else {
-            $pdo->prepare('UPDATE users SET last_login_at = ? WHERE id = ?')->execute([now(), $uid]);
-        }
-        create_session((int)$uid);
+        if ($s->fetchColumn()) fail('Ya existe una cuenta con ese correo. Prueba a iniciar sesión.');
+        $pdo->prepare('INSERT INTO users (email, created_at, last_login_at, consent_at, password_hash) VALUES (?,?,?,?,?)')
+            ->execute([$email, now(), now(), now(), password_hash($pw, PASSWORD_DEFAULT)]);
+        create_session((int)$pdo->lastInsertId());
+        out(['ok' => true, 'email' => $email], 201);
+    }
+
+    case 'POST auth/login': {
+        $b = body();
+        $email = strtolower(trim((string)($b['email'] ?? '')));
+        $pw = (string)($b['password'] ?? '');
+        if ($email === '' || $pw === '' || strlen($pw) > 200) fail('Correo o contraseña incorrectos.');
+        if (!rate_hit('login_ip:' . client_key(), 30, 900) || !rate_hit('login_mail:' . hash('sha256', $email), 10, 900))
+            fail('Demasiados intentos. Espera unos minutos y vuelve a probar.', 429);
+        $pdo = db();
+        $s = $pdo->prepare('SELECT id, password_hash FROM users WHERE email = ?');
+        $s->execute([$email]);
+        $row = $s->fetch();
+        // Se verifica siempre contra un hash para no revelar por tiempo si el correo existe.
+        $dummy = '$2y$10$w6nDZXCHzTXg9dDSDtyYjO9W8nfpCF4fwcMETUDKNZxFJ8TX.3h/q';
+        $hash = ($row && $row['password_hash'] !== '') ? $row['password_hash'] : $dummy;
+        $ok = password_verify($pw, $hash) && $row && $row['password_hash'] !== '';
+        if (!$ok) fail('Correo o contraseña incorrectos.');
+        if (password_needs_rehash($hash, PASSWORD_DEFAULT))
+            $pdo->prepare('UPDATE users SET password_hash = ? WHERE id = ?')->execute([password_hash($pw, PASSWORD_DEFAULT), $row['id']]);
+        $pdo->prepare('UPDATE users SET last_login_at = ? WHERE id = ?')->execute([now(), $row['id']]);
+        create_session((int)$row['id']);
         out(['ok' => true, 'email' => $email]);
+    }
+
+    case 'POST auth/forgot':
+        fail('La recuperación de contraseña todavía no está disponible. Guarda bien tu contraseña; puedes cambiarla desde Cuenta una vez dentro.', 501);
+
+    case 'POST account/password': {
+        $u = require_user();
+        $b = body();
+        $new = (string)($b['new_password'] ?? '');
+        if (strlen($new) < 8 || strlen($new) > 72) fail('La nueva contraseña debe tener entre 8 y 72 caracteres.');
+        if (!rate_hit('pwchg:' . $u['id'], 10, 900)) fail('Demasiados intentos.', 429);
+        $pdo = db();
+        $s = $pdo->prepare('SELECT password_hash FROM users WHERE id = ?');
+        $s->execute([$u['id']]);
+        if (!password_verify((string)($b['current_password'] ?? ''), (string)$s->fetchColumn())) fail('La contraseña actual no es correcta.');
+        $pdo->prepare('UPDATE users SET password_hash = ? WHERE id = ?')->execute([password_hash($new, PASSWORD_DEFAULT), $u['id']]);
+        $pdo->prepare('DELETE FROM sessions WHERE user_id = ? AND id <> ?')->execute([$u['id'], $u['sid']]);
+        out(['ok' => true]);
     }
 
     case 'GET auth/me': {

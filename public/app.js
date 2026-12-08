@@ -4,7 +4,7 @@
 const $app = document.getElementById('app');
 const S = {
   user: null, meta: null, tickets: null, tab: 'list', stats: null, statsTab: 'mine',
-  login: { stage: 'email', email: '' },
+  login: { mode: 'login', email: '' },
   add: null,
 };
 const eur = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' });
@@ -68,49 +68,40 @@ function render() {
 
 /* ---------- Acceso ---------- */
 function viewLogin() {
-  const L = S.login;
-  const inner = L.stage === 'email' ? `
+  const L = S.login, reg = L.mode === 'register';
+  const inner = `
+    <div class="seg"><button data-m="login" class="${reg ? '' : 'on'}">Entrar</button><button data-m="register" class="${reg ? 'on' : ''}">Crear cuenta</button></div>
     <div class="card">
-      <h2>Entra con tu correo</h2>
-      <p class="muted">Te enviaremos un código de 6 dígitos. Sin contraseñas. Tu sesión dura 30 días.</p>
+      <h2>${reg ? 'Crea tu cuenta' : 'Entra en tu cuenta'}</h2>
       <form id="f">
         <label for="email">Correo electrónico</label>
         <input id="email" type="email" inputmode="email" autocomplete="email" required value="${esc(L.email)}" placeholder="tucorreo@ejemplo.com">
-        <label class="check"><input type="checkbox" id="consent" required>
-          <span>He leído y acepto la <a href="privacidad.html" target="_blank" rel="noopener">política de privacidad</a> y el <a href="aviso-legal.html" target="_blank" rel="noopener">aviso legal</a>.</span></label>
+        <label for="pw">Contraseña ${reg ? '<small>(mínimo 8 caracteres)</small>' : ''}</label>
+        <input id="pw" type="password" autocomplete="${reg ? 'new-password' : 'current-password'}" required minlength="${reg ? 8 : 1}" maxlength="72">
+        <label class="check" style="margin:8px 0 0"><input type="checkbox" id="show"><span>Mostrar contraseña</span></label>
+        ${reg ? `<label class="check"><input type="checkbox" id="consent" required>
+          <span>Soy mayor de 18 años y he leído y acepto la <a href="privacidad.html" target="_blank" rel="noopener">política de privacidad</a> y el <a href="aviso-legal.html" target="_blank" rel="noopener">aviso legal</a>.</span></label>
+          <div class="notice">Por ahora <b>no se puede recuperar la contraseña</b>, así que guárdala bien. Una vez dentro podrás cambiarla desde Cuenta.</div>` : ''}
         <div class="err" id="err"></div>
-        <button class="btn" id="go">Enviarme el código</button>
+        <button class="btn" id="go">${reg ? 'Crear cuenta' : 'Entrar'}</button>
       </form>
-    </div>` : `
-    <div class="card">
-      <h2>Introduce el código</h2>
-      <p class="muted">Hemos enviado un código a <b>${esc(L.email)}</b>. Revisa también la carpeta de spam. Caduca en 10 minutos.</p>
-      <form id="f">
-        <input id="code" class="codein" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\\d{6}" required placeholder="······">
-        <div class="err" id="err"></div>
-        <button class="btn" id="go">Entrar</button>
-      </form>
-      <p class="center"><button class="linkbtn" id="back">Cambiar correo o reenviar código</button></p>
+      ${reg ? '' : '<p class="center"><button class="linkbtn" id="forgot">¿Has olvidado la contraseña?</button></p>'}
     </div>`;
   shell('🎄 Mis décimos', 'Lotería de Navidad ' + S.meta.draw_year, inner + '<p class="legal"><a href="privacidad.html">Privacidad</a> · <a href="aviso-legal.html">Aviso legal</a></p>', { nav: false });
   const err = m => $('#err').textContent = m;
-  if (L.stage === 'email') {
-    $('#f').onsubmit = async e => {
-      e.preventDefault(); err(''); $('#go').disabled = true;
-      const email = $('#email').value.trim();
-      const r = await api('auth/request', { method: 'POST', json: { email, consent: $('#consent').checked } });
-      if (r.ok) { S.login = { stage: 'code', email }; render(); } else { err(r.error); $('#go').disabled = false; }
-    };
-  } else {
-    $('#code').focus();
-    $('#back').onclick = () => { S.login.stage = 'email'; render(); };
-    $('#f').onsubmit = async e => {
-      e.preventDefault(); err(''); $('#go').disabled = true;
-      const r = await api('auth/verify', { method: 'POST', json: { email: L.email, code: $('#code').value } });
-      if (r.ok) { S.user = { email: r.email }; S.login = { stage: 'email', email: '' }; S.tab = 'list'; await loadTickets(); render(); }
-      else { err(r.error); $('#go').disabled = false; }
-    };
-  }
+  $app.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { S.login = { mode: b.dataset.m, email: $('#email').value.trim() }; render(); });
+  $('#show').onchange = e => { $('#pw').type = e.target.checked ? 'text' : 'password'; };
+  if ($('#forgot')) $('#forgot').onclick = async () => { const r = await api('auth/forgot', { method: 'POST', json: { email: $('#email').value.trim() } }); err(r.error || ''); };
+  $('#f').onsubmit = async e => {
+    e.preventDefault(); err(''); $('#go').disabled = true;
+    const email = $('#email').value.trim();
+    const json = { email, password: $('#pw').value };
+    if (reg) json.consent = $('#consent').checked;
+    const r = await api(reg ? 'auth/register' : 'auth/login', { method: 'POST', json });
+    if (!r.ok) { err(r.error); $('#go').disabled = false; return; }
+    S.user = { email: r.email }; S.login = { mode: 'login', email: '' }; S.tab = 'list'; S.tickets = null; S.stats = null;
+    await loadTickets(); render();
+  };
 }
 
 /* ---------- Mis décimos ---------- */
@@ -383,10 +374,18 @@ function viewAccount() {
     <div class="card"><h2>Tus datos</h2>
       <button class="btn sec" id="exp">Descargar mis datos (JSON)</button>
       <button class="btn sec" id="out" style="margin-top:10px">Cerrar sesión</button></div>
+    <div class="card"><h2>Cambiar contraseña</h2>
+      <input id="pw0" type="password" autocomplete="current-password" placeholder="Contraseña actual" maxlength="72">
+      <input id="pw1" type="password" autocomplete="new-password" placeholder="Nueva contraseña (mín. 8)" maxlength="72" style="margin-top:8px">
+      <button class="btn sec" id="chg" style="margin-top:10px">Cambiar contraseña</button><div class="err" id="err0"></div></div>
     <div class="card"><h2>Borrar mi cuenta</h2><p class="muted">Elimina tu cuenta, tus décimos y tus fotos de forma definitiva.</p>
       <input id="conf" type="text" placeholder="Escribe BORRAR para confirmar" autocomplete="off">
       <button class="btn danger" id="del" style="margin-top:10px">Borrar cuenta y datos</button><div class="err" id="err"></div></div>
     <p class="legal"><a href="privacidad.html" target="_blank">Política de privacidad</a> · <a href="aviso-legal.html" target="_blank">Aviso legal</a></p>`);
+  $('#chg').onclick = async () => {
+    const r = await api('account/password', { method: 'POST', json: { current_password: $('#pw0').value, new_password: $('#pw1').value } });
+    if (r.ok) { $('#pw0').value = $('#pw1').value = ''; $('#err0').textContent = ''; toast('Contraseña cambiada'); } else $('#err0').textContent = r.error;
+  };
   $('#out').onclick = async () => { await api('auth/logout', { method: 'POST', json: {} }); S.user = null; S.tickets = null; S.stats = null; render(); };
   $('#exp').onclick = async () => {
     const r = await api('account/export');

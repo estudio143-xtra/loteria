@@ -70,12 +70,17 @@ function db(): PDO {
 }
 
 function migrate(PDO $pdo): void {
-    $sqlite = cfg('db_driver') === 'sqlite';
-    try {
-        $v = $pdo->query("SELECT v FROM app_meta WHERE k = 'schema'")->fetchColumn();
-        if ((int)$v >= 1) return;
-    } catch (Throwable $e) { /* primera ejecución */ }
+    $v = 0;
+    try { $v = (int)$pdo->query("SELECT v FROM app_meta WHERE k = 'schema'")->fetchColumn(); } catch (Throwable $e) { /* primera ejecución */ }
+    if ($v >= 2) return;
+    if ($v < 1) migrate_v1($pdo);
+    // v2: acceso con contraseña
+    try { $pdo->exec("ALTER TABLE users ADD COLUMN password_hash VARCHAR(255) NOT NULL DEFAULT ''"); } catch (Throwable $e) { /* ya existe */ }
+    $pdo->exec("UPDATE app_meta SET v = '2' WHERE k = 'schema'");
+}
 
+function migrate_v1(PDO $pdo): void {
+    $sqlite = cfg('db_driver') === 'sqlite';
     $id = $sqlite ? 'INTEGER PRIMARY KEY AUTOINCREMENT' : 'INT UNSIGNED AUTO_INCREMENT PRIMARY KEY';
     $tail = $sqlite ? '' : ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
     $uint = $sqlite ? 'INTEGER' : 'INT UNSIGNED';
