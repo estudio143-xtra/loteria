@@ -853,9 +853,8 @@ function bars(items) {
 }
 function heat(endings) {
   const m = new Map((endings || []).map(e => [e.t, +e.n])), max = Math.max(1, ...m.values());
-  const top = [...m.entries()].sort((a, b) => b[1] - a[1])[0];
-  return `<div class="vbars">${[...'0123456789'].map(d => { const n = m.get(d) || 0, h = Math.max(4, Math.round(150 * n / max));
-    return `<div class="col ${top && top[0] === d && n ? 'top' : ''}" tabindex="0" style="--h:${h}px" aria-label="Terminación ${d}: ${n}"><span class="tip">Acaba en ${d}: ${n}</span><div class="bar-v" style="height:${h}px"></div><span class="lbl">${d}</span></div>`; }).join('')}</div>`;
+    return `<div class="vbars">${[...'0123456789'].map(d => { const n = m.get(d) || 0, h = Math.max(4, Math.round(150 * n / max));
+    return `<div class="col ${n && n === max ? 'top' : ''}" tabindex="0" style="--h:${h}px" aria-label="Terminación ${d}: ${n}"><span class="tip">Acaba en ${d}: ${n}</span><div class="bar-v" style="height:${h}px"></div><span class="lbl">${d}</span></div>`; }).join('')}</div>`;
 }
 function heatOld(endings) {
   const m = new Map((endings || []).map(e => [e.t, +e.n])), max = Math.max(1, ...m.values());
