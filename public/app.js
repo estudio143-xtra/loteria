@@ -200,7 +200,6 @@ function logoSvg() {
 }
 const NAV = [['list', 'cards', 'Mis décimos'], ['stats', 'chart', 'Estadísticas'], ['account', 'user', 'Cuenta']];
 function shell(title, sub, inner, { year = false } = {}) {
-  const initial = (S.user?.email || '?')[0].toUpperCase();
   const pill = year ? `<button class="yearpill" id="yp" data-value="${S.year}" aria-haspopup="listbox" aria-expanded="false" aria-label="Cambiar de año">${ic('calendar')}${S.year}${ic('chevron')}</button>` : '';
   $app.innerHTML = `<div class="layout">
     <aside class="side">
@@ -210,8 +209,9 @@ function shell(title, sub, inner, { year = false } = {}) {
       <div class="grow"></div><div class="who">${esc(S.user?.email || '')}</div>
     </aside>
     <div class="main">
-      <header class="page-head"><div><img class="head-logo" src="icons/logo-uncut.svg" alt="Uncut Makers"><h1>${title}</h1>${sub ? `<p class="sub">${sub}</p>` : ''}</div>
-        <div class="acts-r">${pill}<button class="avatar" data-tab="account" aria-label="Cuenta">${esc(initial)}</button></div></header>
+      <header class="page-head"><div class="ph-top"><img class="head-logo" src="icons/logo-uncut.svg" alt="Uncut Makers">
+        <div class="acts-r">${pill}<button class="avatar" data-tab="account" aria-label="Cuenta">${ic('user')}</button></div></div>
+        <div class="ph-title"><h1>${title}</h1>${sub ? `<p class="sub">${sub}</p>` : ''}</div></header>
       <main class="content">${inner}</main>
     </div>
     <nav class="tabbar" aria-label="Navegación">
