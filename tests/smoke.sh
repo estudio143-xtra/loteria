@@ -45,6 +45,9 @@ chk stats "$(c $B?r=stats)" '"mine"'
 chk comunidad-oculta "$(c $B?r=stats)" '"visible":false'
 chk lib-bloqueada "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PORT/lib/core.php)" '403'
 ID=$(c $B?r=tickets | grep -oE '"id":[0-9]+' | head -1 | grep -oE '[0-9]+')
+chk editar "$(c -X POST -d "{\"id\":$ID,\"number\":\"72897\",\"amount\":10,\"held_by\":\"Ana\",\"bought_by\":\"Luis\"}" $B?r=tickets)" '"updated":true'
+chk editado "$(c $B?r=tickets)" '"held_by":"Ana"'
+chk editar-ajeno "$(c -X POST -d '{"id":99999,"number":"22122","amount":10}' $B?r=tickets)" 'no encontrado'
 chk borrar "$(c -X POST -d "{\"id\":$ID}" $B?r=tickets/delete)" '"ok":true'
 # ---- varios años: lista por año, importar y comparar ----
 php -r 'putenv("LOTERIA_CONFIG='"$T"'/config.php"); define("APP",1); require "'"$ROOT"'/public/lib/core.php"; $p=db(); $id=$p->query("SELECT id FROM users LIMIT 1")->fetchColumn(); foreach([["11111",20,""],["22122",10,"Ana"],["33333",5,""]] as $r){ $p->prepare("INSERT INTO tickets (user_id,number,series,fraction,amount,shared_with,gift_from,bought_at,province,locality,notes,method,verified,draw_year,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")->execute([$id,$r[0],"001","2",$r[1],$r[2],"Luis","Bar","28","Getafe","nota","manual",1,2025,gmdate("Y-m-d H:i:s")]); }' >/dev/null

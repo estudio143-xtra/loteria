@@ -621,3 +621,15 @@ dialog.sheet[open]::backdrop{animation:fadeIn .3s}
 @media (min-width:1500px){.masonry{columns:3}}
 .masonry>.card:hover{transform:translateY(-4px)}
 @media (min-width:900px){.bento:not(:has(.hero)){grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+/* Décimo: un campo por línea, con elipsis */
+.d-tags{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding-right:0!important;min-height:0}
+.d-tag{display:flex;align-items:center;min-width:0;max-width:100%;width:fit-content}
+.d-tag em{font-style:normal;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.d-tag .i{flex:none}
+.d-meta{align-items:flex-end}
+.d-stamp{position:static!important;margin-left:auto;align-self:flex-end;transform:none}
+.decimo{align-items:stretch}
+.d-meta .d-stamp{flex:none;flex-direction:row;align-items:baseline;gap:6px;white-space:nowrap;line-height:1.2}
+.d-meta .d-stamp small{color:rgba(255,255,255,.85);font-size:.62rem;letter-spacing:.1em}
+.d-meta .d-stamp b{color:#fff;font-size:.95rem;letter-spacing:0}

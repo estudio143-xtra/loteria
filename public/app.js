@@ -28,6 +28,7 @@ const ICONS = {
   gift: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M5 12v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8"/><path d="M12 8c-1.5-3.5-5-4-5-1.8C7 8 9.5 8 12 8zm0 0c1.5-3.5 5-4 5-1.8C17 8 14.5 8 12 8z"/>',
   users: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M16 5.2a3 3 0 0 1 0 5.6M18 14.8c1.9.7 3 2.4 3 5.2"/>',
   pin: '<path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  pencil: '<path d="M4 20l1-4L16.5 4.5a2 2 0 0 1 3 3L8 19l-4 1zM14 7l3 3"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   download: '<path d="M12 4v11M7 11l5 5 5-5M4 20h16"/>',
   logout: '<path d="M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4M16 8l4 4-4 4M20 12H9"/>',
@@ -161,22 +162,21 @@ function decimoHtml(t, o = {}) {
   const year = t.draw_year || S.activeYear;
   const digits = [0, 1, 2, 3, 4].map(i => `<span class="dg ${num[i] ? '' : 'e'}">${num[i] || '·'}</span>`).join('');
   const amt = (t.amount !== '' && t.amount != null && !isNaN(+t.amount) && +t.amount > 0) ? +t.amount : null;
-  const tags = [];
-  if (t.verified) tags.push(`<span class="d-tag ok">${ic('check')}Verificado</span>`);
-  if (t.bought_by) tags.push(`<span class="d-tag">${ic('wallet')}Compra: ${esc(t.bought_by)}</span>`);
-  if (t.held_by) tags.push(`<span class="d-tag">${ic('user')}Lo tiene ${esc(t.held_by)}</span>`);
-  if (t.gift_from) tags.push(`<span class="d-tag">${ic('gift')}${esc(t.gift_from)}</span>`);
-  if (t.shared_with && amt !== null && amt < 20) tags.push(`<span class="d-tag">${ic('users')}${esc(t.shared_with)}</span>`);
+  const tags = [], tg = (icon, txt, cls = '') => tags.push(`<span class="d-tag ${cls}" title="${esc(txt)}">${ic(icon)}<em>${esc(txt)}</em></span>`);
+  if (t.verified) tg('check', 'Verificado', 'ok');
+  if (t.bought_by) tg('wallet', 'Compra: ' + t.bought_by);
+  if (t.held_by) tg('user', 'Lo tiene ' + t.held_by);
+  if (t.gift_from) tg('gift', 'Regalo de ' + t.gift_from);
+  if (t.shared_with && amt !== null && amt < 20) tg('users', 'Con ' + t.shared_with);
   const where = [t.bought_at, t.locality, t.province_name].filter(Boolean).join(' · ');
-  if (where) tags.push(`<span class="d-tag">${ic('pin')}${esc(where)}</span>`);
+  if (where) tg('pin', where);
   const attrs = o.static ? '' : `tabindex="0" role="button" data-id="${t.id}" aria-label="Décimo ${esc(num)}"`;
   return `<article class="decimo ${o.lg ? 'lg' : ''} ${o.static ? 'static' : ''}" ${attrs}>
     <div class="d-stub"><span>Décimo · Navidad ${esc(year)}</span></div>
     <div class="d-body">
       <div class="d-head"><span class="d-kicker">Sorteo Extraordinario de Navidad</span><span class="d-date">${dotsFor(year)}</span></div>
       <div class="d-num" aria-label="Número ${esc(num)}">${digits}</div>
-      <div class="d-meta"><div><small>Serie</small><b>${esc(t.series || '—')}</b></div><div><small>Fracción</small><b>${esc(t.fraction || '—')}</b></div></div>
-      ${amt !== null ? `<div class="d-stamp"><small>Juego</small><b>${eur.format(amt)}</b></div>` : ''}
+      <div class="d-meta"><div><small>Serie</small><b>${esc(t.series || '—')}</b></div><div><small>Fracción</small><b>${esc(t.fraction || '—')}</b></div>${amt !== null ? `<div class="d-stamp"><small>Juego</small><b>${eur.format(amt)}</b></div>` : ''}</div>
       <div class="d-tags">${tags.join('')}</div>
     </div></article>`;
 }
@@ -424,8 +424,15 @@ async function openTicket(id) {
     <h3 style="font-size:1rem;margin-top:6px">Curiosidades del número</h3>
     <div id="ins"><div class="spin"></div></div>
     <p class="muted center" style="font-size:.78rem">Réplica ilustrativa y no oficial. El único documento válido es tu décimo original.</p>
-    <div class="grid2" style="margin-top:14px"><button class="btn sec" id="close">Cerrar</button><button class="btn danger" id="del">${ic('trash')} Borrar</button></div>`);
-  $('#x', d).onclick = $('#close', d).onclick = () => d.close();
+    <div class="grid2" style="margin-top:14px"><button class="btn" id="edit">${ic('pencil')} Editar</button><button class="btn danger" id="del">${ic('trash')} Borrar</button></div>`);
+  $('#x', d).onclick = () => d.close();
+  $('#edit', d).onclick = () => {
+    d.close();
+    S.add = { step: 'form', editId: t.id, editYear: t.draw_year, manual: true, preview: t.photo_id ? 'api.php?r=photo&id=' + t.photo_id : null,
+      data: { number: t.number, series: t.series, fraction: t.fraction, amount: t.amount, shared_with: t.shared_with, gift_from: t.gift_from, bought_by: t.bought_by, held_by: t.held_by,
+        bought_at: t.bought_at, province: t.province, locality: t.locality, notes: t.notes } };
+    S.tab = 'add'; render();
+  };
   $('#del', d).onclick = async () => {
     if (!await confirmSheet('¿Borrar este décimo?', 'Se eliminará del listado y de las estadísticas. No se puede deshacer.')) return;
     const r = await api('tickets/delete', { method: 'POST', json: { id } });
@@ -443,7 +450,7 @@ function insightsHtml(ins) {
 /* ---------- Añadir ---------- */
 function viewAdd() {
   const A = S.add || (S.add = { step: 'choose' });
-  if (!S.meta.entries_open) return shell('Añadir décimo', '', `<div class="card"><h2>Plazo cerrado</h2><p>Ya no se pueden añadir décimos a este sorteo.</p></div>`);
+  if (!A.editId && !S.meta.entries_open) return shell('Añadir décimo', '', `<div class="card"><h2>Plazo cerrado</h2><p>Ya no se pueden añadir décimos a este sorteo.</p></div>`);
   ({ choose: addChoose, scanning: addScanning, rejected: addRejected, form: addForm, done: addDone }[A.step] || addChoose)();
 }
 
@@ -680,11 +687,11 @@ function addForm() {
   const isPreset = presets.includes(+D.amount);
   const provs = S.meta.provinces.map(([v, l]) => ({ v, l }));
   const pname = () => (provs.find(p => p.v === D.province) || {}).l || '';
-  shell('Datos del décimo', A.manual ? 'Introducción manual' : 'Revisa lo que he leído', `
+  shell(A.editId ? 'Editar décimo' : 'Datos del décimo', A.editId ? 'Sorteo de Navidad ' + A.editYear : (A.manual ? 'Introducción manual' : 'Revisa lo que he leído'), `
     ${A.notice ? `<div class="notice ${A.ocrStatus === 'ok' ? 'ok' : ''}">${ic('info')}<span>${esc(A.notice)}</span></div>` : ''}
     ${A.raw ? `<details class="diag"><summary>Ver lo que ha leído la cámara</summary><pre>${esc(A.raw)}</pre></details>` : ''}
     <form id="f" class="formgrid ${A.preview ? '' : 'solo'}" autocomplete="off" novalidate>
-      ${A.preview ? `<div class="stack sticky"><img class="thumb" alt="Foto del décimo" src="${A.preview}" style="margin:0"><p class="muted center" style="margin:0;font-size:.8rem">Revisa los datos leídos. Una vez guardado no se puede editar, solo borrar.</p></div>` : ''}
+      ${A.preview ? `<div class="stack sticky"><img class="thumb" alt="Foto del décimo" src="${A.preview}" style="margin:0"><p class="muted center" style="margin:0;font-size:.8rem">${A.editId ? 'Foto guardada de este décimo.' : 'Revisa los datos leídos.'}</p></div>` : ''}
       <div class="stack">
         <div class="card"><h2>Décimo</h2>
           <div class="fld" style="margin-top:0"><label for="number">Número (5 cifras) *</label>
@@ -706,7 +713,7 @@ function addForm() {
             ${pickerHtml('locality', 'Localidad <small>(opcional)</small>', { disabled: true, placeholder: 'Elige antes una provincia' })}</div>
           <div class="fld"><label for="notes">Observaciones <small>(opcional)</small></label><textarea id="notes" maxlength="500">${esc(D.notes || '')}</textarea></div></div>
         <div class="err" id="err" role="alert"></div>
-        <button class="btn" id="save">${ic('check')} Guardar décimo</button>
+        <button class="btn" id="save">${ic('check')} ${A.editId ? 'Guardar cambios' : 'Guardar décimo'}</button>
         ${A.photoId ? `<button type="button" class="btn ghost" id="manual">La lectura no es correcta: pasar a modo manual</button>` : ''}
         <button type="button" class="btn ghost" id="cancel">Cancelar</button>
       </div>
@@ -746,7 +753,7 @@ function addForm() {
     D.locality = o.v; setPicker($('#locality'), o.v, o.v, 'Selecciona localidad'); pv(); } });
   refreshLocality(); pv();
 
-  $('#cancel').onclick = () => { S.add = { step: 'choose' }; render(); };
+  $('#cancel').onclick = () => { if (A.editId) { S.add = null; S.tab = 'list'; } else S.add = { step: 'choose' }; render(); };
   if ($('#manual')) $('#manual').onclick = () => { read(); S.add = { step: 'form', data: { ...D, number: '' }, manual: true }; render(); };
   $('#f').onsubmit = async e => {
     e.preventDefault(); read(); $('#err').textContent = '';
@@ -754,9 +761,10 @@ function addForm() {
     const amt = parseFloat(String(D.amount).replace(',', '.'));
     if (!(amt > 0 && amt <= 20)) return $('#err').textContent = 'Indica un importe mayor que 0 y de máximo 20 €.';
     $('#save').disabled = true;
-    const r = await api('tickets', { method: 'POST', json: { ...D, amount: amt, method: A.photoId ? 'scan' : 'manual', photo_id: A.photoId, ocr_status: A.ocrStatus } });
+    const r = await api('tickets', { method: 'POST', json: { ...D, id: A.editId || undefined, amount: amt, method: A.photoId ? 'scan' : 'manual', photo_id: A.photoId, ocr_status: A.ocrStatus } });
     if (!r.ok) { $('#err').textContent = r.error; $('#save').disabled = false; return; }
-    S.tickets = null; S.stats = null;
+    S.tickets = null; S.stats = null; S.cmpData = null;
+    if (A.editId) { S.add = null; S.tab = 'list'; S.year = r.ticket.draw_year; toast('Cambios guardados'); return render(); }
     S.add = { step: 'done', ticket: r.ticket, insights: r.insights };
     render();
   };

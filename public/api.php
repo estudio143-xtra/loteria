@@ -225,8 +225,9 @@ try {
 
     case 'POST tickets': {
         $u = require_user();
-        if (!entries_open()) fail('El plazo para añadir décimos ha terminado.');
         $b = body();
+        $editId = (int)($b['id'] ?? 0);
+        if (!$editId && !entries_open()) fail('El plazo para añadir décimos ha terminado.');
         $number = preg_replace('/\D/', '', (string)($b['number'] ?? ''));
         if (strlen($number) !== 5) fail('El número debe tener 5 cifras.');
         $series = preg_replace('/\D/', '', (string)($b['series'] ?? ''));
@@ -251,6 +252,20 @@ try {
         }
         $method = ($b['method'] ?? '') === 'scan' ? 'scan' : 'manual';
         $pdo = db();
+        if ($editId) {
+            $ex = $pdo->prepare('SELECT * FROM tickets WHERE id = ? AND user_id = ?');
+            $ex->execute([$editId, $u['id']]);
+            $old = $ex->fetch();
+            if (!$old) fail('Décimo no encontrado.', 404);
+            $dup = $pdo->prepare('SELECT COUNT(*) FROM tickets WHERE user_id = ? AND draw_year = ? AND number = ? AND series = ? AND fraction = ? AND id <> ?');
+            $dup->execute([$u['id'], (int)$old['draw_year'], $number, $series, $fraction, $editId]);
+            if ($dup->fetchColumn() > 0) fail('Ya tienes guardado este décimo' . ($series || $fraction ? ' (misma serie y fracción)' : '') . '.');
+            $pdo->prepare('UPDATE tickets SET number=?, series=?, fraction=?, amount=?, shared_with=?, gift_from=?, bought_by=?, held_by=?, bought_at=?, province=?, locality=?, notes=? WHERE id=? AND user_id=?')
+                ->execute([$number, $series, $fraction, $amount, $shared, $gift, $boughtBy, $heldBy, $bought, $prov, $loc, $notes, $editId, $u['id']]);
+            $row = $pdo->prepare('SELECT * FROM tickets WHERE id = ?');
+            $row->execute([$editId]);
+            out(['ok' => true, 'ticket' => ticket_out($row->fetch()), 'updated' => true]);
+        }
         $dup = $pdo->prepare('SELECT COUNT(*) FROM tickets WHERE user_id = ? AND draw_year = ? AND number = ? AND series = ? AND fraction = ?');
         $dup->execute([$u['id'], active_draw()['year'], $number, $series, $fraction]);
         if ($dup->fetchColumn() > 0) fail('Ya tienes guardado este décimo' . ($series || $fraction ? ' (misma serie y fracción)' : '') . '.');
