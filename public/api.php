@@ -187,8 +187,7 @@ try {
             $resp += ['ocr' => true, 'read' => $read, 'status' => $v['status'], 'message' => $v['message']];
             if ($v['status'] === 'rejected') { /* la foto se descartará sola */ }
         } else {
-            $resp['message'] = 'La lectura automática aún no está activada. Introduce el número manualmente.';
-            $resp['manual'] = true;
+            $resp['local'] = true; // sin API en el servidor: el navegador lee el décimo con Tesseract
         }
         out($resp);
     }

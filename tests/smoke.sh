@@ -68,7 +68,7 @@ chk sin-vs-sin-compare "$(c "$B?r=stats&year=2026" | grep -c '"compare"')" '^0$'
 chk altas-en-anio-activo "$(c -X POST -d '{"number":"44444","amount":20}' $B?r=tickets)" '"ok":true'
 chk borrar-otro-anio "$(c -X POST -d "{\"id\":$(c "$B?r=tickets&year=2025" | grep -oE '"id":[0-9]+' | head -1 | grep -oE '[0-9]+')}" $B?r=tickets/delete)" '"ok":true'
 chk export "$(c $B?r=account/export)" 'a@b.es'
-chk scan-sin-ocr "$(curl -s -b $J -H 'X-Requested-With: fetch' -F "image=@$ROOT/public/icons/icon-192.png" $B?r=scan)" 'no está activada'
+chk scan-sin-ocr "$(curl -s -b $J -H 'X-Requested-With: fetch' -F "image=@$ROOT/public/icons/icon-192.png" $B?r=scan)" '"local":true'
 chk logout-2 "$(c -X POST -d '{}' $B?r=auth/logout)" '"ok":true'
 chk sin-sesion "$(c $B?r=tickets)" 'No has iniciado'
 # migración v1 -> v2 sobre una base ya existente

@@ -206,6 +206,7 @@ function shell(title, sub, inner, { year = false } = {}) {
   $$('[data-tab]').forEach(b => b.onclick = () => go(b.dataset.tab));
   if (year) $('#yp').onclick = pickYear;
   window.scrollTo(0, 0);
+  const sc = $('.content'); if (sc) sc.scrollTop = 0;
   countUp($app);
 }
 function countUp(root = document) {
@@ -461,6 +462,78 @@ async function shrink(file, max = 1600) {
   } finally { URL.revokeObjectURL(url); }
 }
 
+/* ---------- Lectura local con Tesseract (en el navegador, sin coste de API) ---------- */
+let tessWorker = null, tessCb = null;
+function loadScript(src) {
+  return new Promise((res, rej) => { const el = document.createElement('script'); el.src = src; el.onload = res; el.onerror = () => rej(new Error('script')); document.head.appendChild(el); });
+}
+async function getTess(onProgress) {
+  tessCb = onProgress;
+  if (tessWorker) return tessWorker;
+  if (!window.Tesseract) await loadScript('vendor/tesseract/tesseract.min.js');
+  const w = await Tesseract.createWorker('eng', 1, {
+    workerPath: 'vendor/tesseract/worker.min.js', corePath: 'vendor/tesseract/core', langPath: 'vendor/tesseract/lang', gzip: true, workerBlobURL: false,
+    logger: m => { if (tessCb && m.status === 'recognizing text') tessCb(Math.round(m.progress * 100)); },
+  });
+  tessWorker = w; return w;
+}
+async function prepImage(blob) {
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const k = Math.min(2, 2000 / Math.max(img.width, img.height));
+    const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    const x = c.getContext('2d'); x.filter = 'grayscale(1) contrast(1.45)'; x.drawImage(img, 0, 0, c.width, c.height);
+    return c;
+  } finally { URL.revokeObjectURL(url); }
+}
+function parseDecimo(text) {
+  const T = String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[|]/g, '1');
+  const out = { number: null, series: null, fraction: null, lottery: 'ilegible', date: null };
+  if (/NAVIDAD/.test(T)) out.lottery = 'navidad';
+  else if (/NINO|EL NINO/.test(T)) out.lottery = 'nino';
+  else if (/JUEVES|SABADO|LOTERIA NACIONAL.*(JUEVES|SABADO)/.test(T)) out.lottery = 'otro';
+  let m = T.match(/(\d{1,2})\s*(?:DE\s+)?(ENERO|FEBRERO|MARZO|ABRIL|MAYO|JUNIO|JULIO|AGOSTO|SEPTIEMBRE|OCTUBRE|NOVIEMBRE|DICIEMBRE)\s*(?:DE\s+)?(\d{4})/);
+  if (m) {
+    const mm = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'].indexOf(m[2]) + 1;
+    out.date = `${m[3]}-${String(mm).padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  } else if ((m = T.match(/\b(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2}|\d{4})\b/))) {
+    const y = m[3].length === 2 ? '20' + m[3] : m[3];
+    out.date = `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  }
+  const near = T.match(/N[UO]?MERO\D{0,6}(\d{2}\s?\d{3})(?!\d)/);
+  if (near) out.number = near[1].replace(/\s/g, '');
+  else {
+    const c = [...T.matchAll(/(?<![\d])(\d{5})(?![\d])/g)].map(x => x[1]).filter(n => !/^(19|20)\d\d/.test(n) || true);
+    if (c.length) out.number = c[0];
+  }
+  m = T.match(/SERIE\D{0,5}(\d{1,3})(?!\d)/); if (m) out.series = m[1];
+  m = T.match(/FRACCI[O0]N\D{0,5}(\d{1,2})(?!\d)/); if (m && +m[1] >= 1 && +m[1] <= 10) out.fraction = String(+m[1]);
+  return out;
+}
+function validateLocal(r) {
+  const draw = S.meta.draw_date, y = S.meta.draw_year;
+  if (['nino', 'otro'].includes(r.lottery)) return { status: 'rejected', message: 'Este décimo no parece del Sorteo Extraordinario de Navidad.' };
+  if (r.date && r.date !== draw) return { status: 'rejected', message: `La fecha del décimo (${r.date.split('-').reverse().join('/')}) no es la del sorteo de Navidad de ${y} (${draw.split('-').reverse().join('/')}).` };
+  if (r.lottery === 'navidad' && r.date === draw && r.number) return { status: 'ok', message: null };
+  return { status: 'unverified', message: `No he podido confirmar del todo que sea el sorteo de Navidad ${y}. Revisa los datos antes de guardar.` };
+}
+async function ocrLocal(blob, onProgress) {
+  const w = await getTess(onProgress);
+  const canvas = await prepImage(blob);
+  await w.setParameters({ tessedit_pageseg_mode: '11', tessedit_char_whitelist: '', preserve_interword_spaces: '1' });
+  const { data } = await w.recognize(canvas);
+  let r = parseDecimo(data.text);
+  if (!r.number) {
+    await w.setParameters({ tessedit_pageseg_mode: '11', tessedit_char_whitelist: '0123456789' });
+    const d2 = await w.recognize(canvas);
+    const n = parseDecimo(d2.data.text).number;
+    await w.setParameters({ tessedit_char_whitelist: '' });
+    if (n) r.number = n;
+  }
+  return { read: r, ...validateLocal(r) };
+}
+
 async function startScan(file) {
   const token = {}; S.add = { step: 'scanning', token };
   render();
@@ -471,6 +544,21 @@ async function startScan(file) {
   if (S.add.token !== token) return; // el usuario pasó a modo manual
   if (!r.ok) { S.add = { step: 'form', data: {}, manual: true, notice: r.error }; return render(); }
   if (r.status === 'rejected') { S.add = { step: 'rejected', message: r.message }; return render(); }
+  if (!r.ocr && r.local) {
+    // Sin proveedor de API en el servidor: leemos en el navegador con Tesseract
+    try {
+      const lr = await ocrLocal(sh.blob, pc => { const el = document.getElementById('scpct'); if (el) el.textContent = pc + ' %'; });
+      if (S.add.token !== token) return;
+      if (lr.status === 'rejected') { S.add = { step: 'rejected', message: lr.message }; return render(); }
+      S.add = { step: 'form', photoId: r.photo_id, preview: sh.preview, ocrStatus: lr.status, manual: false, notice: lr.read.number ? lr.message : 'No he podido leer el número con claridad. Escríbelo tú o prueba con otra foto.',
+        data: { number: lr.read.number || '', series: lr.read.series || '', fraction: lr.read.fraction || '' } };
+      return render();
+    } catch (e) {
+      if (S.add.token !== token) return;
+      S.add = { step: 'form', photoId: r.photo_id, preview: sh.preview, manual: true, notice: 'No se pudo leer la imagen automáticamente. Introduce los datos a mano.', data: {} };
+      return render();
+    }
+  }
   const rd = r.read || {};
   S.add = { step: 'form', photoId: r.photo_id, preview: sh.preview, ocrStatus: r.status || null, manual: !r.ocr, notice: r.message,
     data: { number: rd.number || '', series: rd.series || '', fraction: rd.fraction || '' } };
@@ -480,7 +568,7 @@ async function startScan(file) {
 
 function addScanning() {
   shell('Leyendo el décimo', 'Un momento…', `<div class="card scan"><div class="pulse">${ic('camera')}</div>
-    <b>Reconociendo número y serie</b><p class="muted">Comprobando que es del sorteo de Navidad ${S.activeYear}.</p>
+    <b>Reconociendo número y serie <span id="scpct"></span></b><p class="muted">Comprobando que es del sorteo de Navidad ${S.activeYear}.</p>
     <button class="linkbtn" id="man">Pasar a introducción manual</button></div>`);
   $('#man').onclick = () => { S.add = { step: 'form', data: {}, manual: true }; render(); };
 }

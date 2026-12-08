@@ -550,3 +550,17 @@ dialog.sheet[open]::backdrop{animation:fadeIn .3s}
 .side .navbtn{transition:background .25s,color .25s,transform .3s var(--ease),box-shadow .3s}
 .side .navbtn:hover{transform:translateX(5px)}.side .navbtn.on:hover{transform:none}
 .side .navbtn .i{transition:transform .35s var(--spring)}.side .navbtn:hover .i{transform:scale(1.2)}
+
+/* ============ Panel ajustado a la ventana (escritorio): solo scrollea el contenido ============ */
+.decimo{transition:transform .8s var(--ease),box-shadow .9s var(--ease)}
+.decimo:hover{transform:translateY(-5px) rotate(-.3deg);box-shadow:0 2px 4px rgba(30,27,75,.05),0 20px 38px -20px rgba(70,40,190,.42)}
+@media (min-width:900px){
+  html,body{height:100%;overflow:hidden}
+  .layout{height:calc(100dvh - 48px);min-height:0;overflow:hidden}
+  .side{position:static;height:100%;overflow-y:auto}
+  .side .grow{flex:1 1 auto;min-height:12px}
+  .main{height:100%;min-height:0;overflow:hidden}
+  .page-head{flex:none}
+  .content{overflow-y:auto;min-height:0;scrollbar-width:thin;scrollbar-color:#c9bdf3 transparent;overscroll-behavior:contain}
+  .content::-webkit-scrollbar{width:10px}.content::-webkit-scrollbar-thumb{background:#c9bdf3;border-radius:99px;border:3px solid var(--bg)}
+}

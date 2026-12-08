@@ -7,7 +7,7 @@ Cada push a `main` o a ramas `claude/**` ejecuta `.github/workflows/deploy.yml`:
 lint PHP → pruebas de humo (`tests/smoke.sh`, SQLite) → genera `public/config.php` desde los *secrets* → sube `public/` por FTP → comprueba `api.php?r=ping`.
 
 Secrets de GitHub usados: `UN_DBNAME`, `UN_DBUSER`, `UN_DBPASS`, `UN_FTPHOST`, `UN_FTPUSER`, `UN_FTPPASS`.
-Opcionales (lectura de fotos): `OCR_PROVIDER` (`claude` o `gemini`) y `OCR_API_KEY`.
+Lectura de fotos: por defecto se hace en el navegador con Tesseract.js (carpeta `public/vendor/tesseract`, sin coste). Opcional, para mayor precisión: `OCR_PROVIDER` (`claude` o `gemini`) y `OCR_API_KEY`.
 
 Las tablas se crean solas en la primera petición (`public/lib/core.php`, `migrate()`).
 
