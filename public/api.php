@@ -107,7 +107,7 @@ try {
     /* ---------- Cuenta (RGPD) ---------- */
     case 'GET account/export': {
         $u = require_user();
-        $t = db()->prepare('SELECT number, series, fraction, amount, shared_with, gift_from, bought_at, province, locality, notes, method, draw_year, created_at FROM tickets WHERE user_id = ? ORDER BY id');
+        $t = db()->prepare('SELECT number, series, fraction, amount, shared_with, gift_from, bought_by, held_by, bought_at, province, locality, notes, method, draw_year, created_at FROM tickets WHERE user_id = ? ORDER BY id');
         $t->execute([$u['id']]);
         header('Content-Disposition: attachment; filename="mis-datos-decimos.json"');
         out(['email' => $u['email'], 'created_at' => $u['created_at'], 'tickets' => $t->fetchAll()]);
@@ -240,6 +240,8 @@ try {
         $shared = $amount < 20 ? $clean('shared_with', 80) : '';
         $gift = $clean('gift_from', 80);
         $bought = $clean('bought_at', 120);
+        $boughtBy = $clean('bought_by', 80);
+        $heldBy = $clean('held_by', 80);
         $notes = $clean('notes', 500);
         $prov = (string)($b['province'] ?? '');
         $loc = $clean('locality', 100);
@@ -261,9 +263,9 @@ try {
             if ($ph->fetchColumn()) { $photoId = (int)$b['photo_id']; }
             $verified = ($b['ocr_status'] ?? '') === 'ok' ? 1 : 0;
         }
-        $pdo->prepare('INSERT INTO tickets (user_id, number, series, fraction, amount, shared_with, gift_from, bought_at, province, locality, notes, photo_id, method, verified, draw_year, created_at)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-            ->execute([$u['id'], $number, $series, $fraction, $amount, $shared, $gift, $bought, $prov, $loc, $notes, $photoId, $method, $verified, active_draw()['year'], now()]);
+        $pdo->prepare('INSERT INTO tickets (user_id, number, series, fraction, amount, shared_with, gift_from, bought_by, held_by, bought_at, province, locality, notes, photo_id, method, verified, draw_year, created_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+            ->execute([$u['id'], $number, $series, $fraction, $amount, $shared, $gift, $boughtBy, $heldBy, $bought, $prov, $loc, $notes, $photoId, $method, $verified, active_draw()['year'], now()]);
         $id = (int)$pdo->lastInsertId();
         if ($photoId) $pdo->prepare('UPDATE photos SET attached = 1 WHERE id = ?')->execute([$photoId]);
         $row = $pdo->prepare('SELECT * FROM tickets WHERE id = ?');
@@ -297,15 +299,15 @@ try {
         $src = $pdo->prepare('SELECT * FROM tickets WHERE user_id = ? AND draw_year = ? ORDER BY id LIMIT 300');
         $src->execute([$u['id'], $from]);
         $have = $pdo->prepare('SELECT COUNT(*) FROM tickets WHERE user_id = ? AND draw_year = ? AND number = ?');
-        $ins = $pdo->prepare('INSERT INTO tickets (user_id, number, series, fraction, amount, shared_with, gift_from, bought_at, province, locality, notes, photo_id, method, verified, draw_year, created_at)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+        $ins = $pdo->prepare('INSERT INTO tickets (user_id, number, series, fraction, amount, shared_with, gift_from, bought_by, held_by, bought_at, province, locality, notes, photo_id, method, verified, draw_year, created_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
         $imported = 0; $skipped = 0;
         foreach ($src->fetchAll() as $t) {
             if ($ids && !in_array((int)$t['id'], $ids, true)) continue;
             $have->execute([$u['id'], $ay, $t['number']]);
             if ($have->fetchColumn() > 0) { $skipped++; continue; }
             // Se copian número, importe, con quién se comparte y lugar de compra. La serie y la fracción cambian cada año.
-            $ins->execute([$u['id'], $t['number'], '', '', $t['amount'], $t['shared_with'], '', $t['bought_at'], $t['province'], $t['locality'], '', null, 'import', 0, $ay, now()]);
+            $ins->execute([$u['id'], $t['number'], '', '', $t['amount'], $t['shared_with'], '', $t['bought_by'] ?? '', $t['held_by'] ?? '', $t['bought_at'], $t['province'], $t['locality'], '', null, 'import', 0, $ay, now()]);
             $imported++;
         }
         out(['ok' => true, 'imported' => $imported, 'skipped' => $skipped]);
@@ -364,7 +366,7 @@ function ticket_out(array $t): array {
     $pn = provinces();
     return [
         'id' => (int)$t['id'], 'number' => $t['number'], 'series' => $t['series'], 'fraction' => $t['fraction'],
-        'amount' => (float)$t['amount'], 'shared_with' => $t['shared_with'], 'gift_from' => $t['gift_from'],
+        'amount' => (float)$t['amount'], 'shared_with' => $t['shared_with'], 'gift_from' => $t['gift_from'], 'bought_by' => $t['bought_by'] ?? '', 'held_by' => $t['held_by'] ?? '',
         'bought_at' => $t['bought_at'], 'province' => $t['province'], 'province_name' => $pn[$t['province']] ?? '',
         'locality' => $t['locality'], 'notes' => $t['notes'], 'photo_id' => $t['photo_id'] ? (int)$t['photo_id'] : null,
         'method' => $t['method'], 'verified' => (bool)$t['verified'], 'draw_year' => (int)$t['draw_year'], 'created_at' => $t['created_at'] . 'Z',

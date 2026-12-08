@@ -180,6 +180,8 @@ function decimoHtml(t, o = {}) {
   const amt = (t.amount !== '' && t.amount != null && !isNaN(+t.amount) && +t.amount > 0) ? +t.amount : null;
   const tags = [];
   if (t.verified) tags.push(`<span class="d-tag ok">${ic('check')}Verificado</span>`);
+  if (t.bought_by) tags.push(`<span class="d-tag">${ic('wallet')}Compra: ${esc(t.bought_by)}</span>`);
+  if (t.held_by) tags.push(`<span class="d-tag">${ic('user')}Lo tiene ${esc(t.held_by)}</span>`);
   if (t.gift_from) tags.push(`<span class="d-tag">${ic('gift')}${esc(t.gift_from)}</span>`);
   if (t.shared_with && amt !== null && amt < 20) tags.push(`<span class="d-tag">${ic('users')}${esc(t.shared_with)}</span>`);
   const where = [t.bought_at, t.locality, t.province_name].filter(Boolean).join(' · ');
@@ -397,6 +399,8 @@ async function openTicket(id) {
     ${decimoHtml(t, { lg: true, static: true })}
     <div class="info">
       <div>${ic('wallet')}<span>Juegas <b>${eur.format(t.amount)}</b>${t.shared_with ? ' · compartido con ' + esc(t.shared_with) : ''}</span></div>
+      ${t.bought_by ? `<div>${ic('wallet')}<span>Comprado por ${esc(t.bought_by)}</span></div>` : ''}
+      ${t.held_by ? `<div>${ic('user')}<span>Lo tiene ${esc(t.held_by)}</span></div>` : ''}
       ${t.gift_from ? `<div>${ic('gift')}<span>Regalo de ${esc(t.gift_from)}</span></div>` : ''}
       ${where ? `<div>${ic('pin')}<span>${esc(where)}</span></div>` : ''}
       ${t.notes ? `<div>${ic('info')}<span>${esc(t.notes)}</span></div>` : ''}
@@ -504,12 +508,8 @@ function addForm() {
   const pname = () => (provs.find(p => p.v === D.province) || {}).l || '';
   shell('Datos del décimo', A.manual ? 'Introducción manual' : 'Revisa lo que he leído', `
     ${A.notice ? `<div class="notice ${A.ocrStatus === 'ok' ? 'ok' : ''}">${ic('info')}<span>${esc(A.notice)}</span></div>` : ''}
-    <form id="f" class="formgrid" autocomplete="off" novalidate>
-      <div class="stack sticky">
-        ${A.preview ? `<img class="thumb" alt="Foto del décimo" src="${A.preview}" style="margin:0">` : ''}
-        <div id="pv"></div>
-        <p class="muted center" style="margin:0;font-size:.8rem">Así se verá tu décimo. Una vez guardado no se puede editar, solo borrar.</p>
-      </div>
+    <form id="f" class="formgrid ${A.preview ? '' : 'solo'}" autocomplete="off" novalidate>
+      ${A.preview ? `<div class="stack sticky"><img class="thumb" alt="Foto del décimo" src="${A.preview}" style="margin:0"><p class="muted center" style="margin:0;font-size:.8rem">Revisa los datos leídos. Una vez guardado no se puede editar, solo borrar.</p></div>` : ''}
       <div class="stack">
         <div class="card"><h2>Décimo</h2>
           <div class="fld" style="margin-top:0"><label for="number">Número (5 cifras) *</label>
@@ -523,7 +523,9 @@ function addForm() {
           <div class="fld ${+D.amount < 20 ? '' : 'hidden'}" id="sharedBox"><label for="shared_with">Compartido con <small>(opcional)</small></label>
             <div class="field"><input id="shared_with" type="text" maxlength="80" value="${esc(D.shared_with || '')}" placeholder="Ej.: mi hermana, el trabajo…"></div></div></div>
         <div class="card"><h2>Origen y notas</h2>
-          <div class="fld" style="margin-top:0"><label for="gift_from">Regalado por <small>(opcional)</small></label><div class="field"><input id="gift_from" type="text" maxlength="80" value="${esc(D.gift_from || '')}"></div></div>
+          <div class="grid2"><div class="fld" style="margin-top:0"><label for="bought_by">Comprado por <small>(opcional)</small></label><div class="field"><input id="bought_by" type="text" maxlength="80" value="${esc(D.bought_by || '')}"></div></div>
+            <div class="fld" style="margin-top:0"><label for="gift_from">Regalado por <small>(opcional)</small></label><div class="field"><input id="gift_from" type="text" maxlength="80" value="${esc(D.gift_from || '')}"></div></div></div>
+          <div class="fld"><label for="held_by">Lo tiene <small>(quién guarda el décimo)</small></label><div class="field"><input id="held_by" type="text" maxlength="80" value="${esc(D.held_by || '')}"></div></div>
           <div class="fld"><label for="bought_at">Dónde se compró <small>(opcional)</small></label><div class="field"><input id="bought_at" type="text" maxlength="120" value="${esc(D.bought_at || '')}" placeholder="Administración, bar, web…"></div></div>
           <div class="grid2">${pickerHtml('province', 'Provincia <small>(opcional)</small>', { value: D.province, text: pname(), placeholder: 'Selecciona provincia' })}
             ${pickerHtml('locality', 'Localidad <small>(opcional)</small>', { disabled: true, placeholder: 'Elige antes una provincia' })}</div>
@@ -535,10 +537,10 @@ function addForm() {
       </div>
     </form>`);
 
-  const pv = () => $('#pv').innerHTML = decimoHtml({ ...D, province_name: pname(), verified: A.ocrStatus === 'ok', draw_year: S.activeYear }, { static: true });
+  const pv = () => {};
   const read = () => Object.assign(D, {
     number: $('#number').value.replace(/\D/g, ''), series: $('#series').value.replace(/\D/g, ''), fraction: $('#fraction').value.replace(/\D/g, ''),
-    shared_with: $('#shared_with').value, gift_from: $('#gift_from').value, bought_at: $('#bought_at').value, notes: $('#notes').value,
+    shared_with: $('#shared_with').value, gift_from: $('#gift_from').value, bought_by: $('#bought_by').value, held_by: $('#held_by').value, bought_at: $('#bought_at').value, notes: $('#notes').value,
   });
   $$('#f input, #f textarea').forEach(el => el.addEventListener('input', () => { read(); pv(); }));
   $('#chips').onclick = e => {

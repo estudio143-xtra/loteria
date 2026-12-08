@@ -317,3 +317,5 @@ input[type=search]::-webkit-search-cancel-button,input[type=search]::-webkit-sea
 .confetti{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:50}
 .confetti i{position:absolute;top:-14px;width:9px;height:14px;border-radius:2px;opacity:.95;animation:fall linear forwards}
 @keyframes fall{to{transform:translateY(105vh) rotate(720deg);opacity:.9}}
+
+@media (min-width:900px){.formgrid.solo{grid-template-columns:minmax(0,640px)}}

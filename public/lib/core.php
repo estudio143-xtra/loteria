@@ -87,11 +87,15 @@ function db(): PDO {
 function migrate(PDO $pdo): void {
     $v = 0;
     try { $v = (int)$pdo->query("SELECT v FROM app_meta WHERE k = 'schema'")->fetchColumn(); } catch (Throwable $e) { /* primera ejecución */ }
-    if ($v >= 2) return;
+    if ($v >= 3) return;
     if ($v < 1) migrate_v1($pdo);
     // v2: acceso con contraseña
     try { $pdo->exec("ALTER TABLE users ADD COLUMN password_hash VARCHAR(255) NOT NULL DEFAULT ''"); } catch (Throwable $e) { /* ya existe */ }
-    $pdo->exec("UPDATE app_meta SET v = '2' WHERE k = 'schema'");
+    // v3: comprado por / lo tiene
+    foreach (['bought_by', 'held_by'] as $col) {
+        try { $pdo->exec("ALTER TABLE tickets ADD COLUMN $col VARCHAR(80) NOT NULL DEFAULT ''"); } catch (Throwable $e) { /* ya existe */ }
+    }
+    $pdo->exec("UPDATE app_meta SET v = '3' WHERE k = 'schema'");
 }
 
 function migrate_v1(PDO $pdo): void {
