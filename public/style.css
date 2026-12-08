@@ -662,3 +662,6 @@ dialog.sheet[open]::backdrop{animation:fadeIn .3s}
 
 .head-logo{display:block;height:34px;width:auto;margin:0 0 8px}
 @media (min-width:900px){.head-logo{display:none}}
+
+.kpi.linky{cursor:pointer}.kpi.linky:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#grid,#card-endings{scroll-margin-top:12px}

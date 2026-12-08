@@ -224,6 +224,7 @@ function shell(title, sub, inner, { year = false } = {}) {
   window.scrollTo(0, 0);
   const sc = $('.content'); if (sc) sc.scrollTop = 0;
   countUp($app);
+  if (S.scrollTo) { const el = document.getElementById(S.scrollTo); if (el) { S.scrollTo = null; setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120); } }
 }
 function countUp(root = document) {
   if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
@@ -356,7 +357,7 @@ async function loadTickets(year = S.year) {
   if (r.ok) { S.tickets = r.items; S.ticketsYear = r.year; S.years = r.years; S.activeYear = r.active_year; }
   else { S.tickets = []; S.ticketsYear = year; }
 }
-const kpi = (icon, label, value, foot = '', color = 'g') => `<div class="card kpi ${color}"><div class="ico">${ic(icon)}</div><div class="lb">${label}</div><div class="v">${value}</div>${foot ? `<div class="ft">${foot}</div>` : ''}</div>`;
+const kpi = (icon, label, value, foot = '', color = 'g', act = '') => `<div class="card kpi ${color}${act ? ' linky' : ''}"${act ? ` data-kgo="${act}" role="button" tabindex="0"` : ''}><div class="ico">${ic(icon)}</div><div class="lb">${label}</div><div class="v">${value}</div>${foot ? `<div class="ft">${foot}</div>` : ''}</div>`;
 
 async function viewList() {
   if (S.tickets === null || S.ticketsYear !== S.year) {
@@ -387,13 +388,25 @@ async function viewList() {
       <section class="card hero span2"><div><span class="pill">${ic('calendar')} ${esc(di.date)}</span><h2>${esc(di.big)}</h2><p>${esc(di.text)}</p></div>
         <div class="ring" aria-hidden="true"><svg viewBox="0 0 100 100"><circle class="tr" cx="50" cy="50" r="44" fill="none" stroke-width="9"/><circle class="pg" cx="50" cy="50" r="44" fill="none" stroke-width="9" stroke-dasharray="${C}" stroke-dashoffset="${(C * (1 - di.p)).toFixed(1)}"/></svg>
         <div class="in"><div><b>${di.ringBig}</b><br><small>${di.ringSmall}</small></div></div></div></section>
-      ${kpi('cards', 'Décimos', T.length, '', 'g')}${kpi('wallet', 'Jugado', eur.format(total), '', 'y')}
-      ${kpi('hash', 'Terminaciones', ends, '', 'b')}${kpi('gift', 'Regalados', gifts, '', 'r')}
+      ${kpi('cards', 'Décimos', T.length, '', 'g', T.length ? 'list' : '')}${kpi('wallet', 'Jugado', eur.format(total), '', 'y')}
+      ${kpi('hash', 'Terminaciones', ends, '', 'b', T.length ? 'ends' : '')}${kpi('gift', 'Regalados', gifts, '', 'r', gifts ? 'gifts' : '')}
     </div>${body}`, { year: true });
   $$('[data-tab="add"]', $('.content')).forEach(b => b.onclick = () => go('add'));
   if ($('#back')) $('#back').onclick = () => { S.year = S.activeYear; S.tickets = null; S.stats = null; render(); };
   if ($('#imp')) $('#imp').onclick = openImport;
   clearTimeout(S.pzT); S.repaint = null; checkPrizes();
+  $$('[data-kgo]').forEach(k => {
+    const run = () => {
+      const a = k.dataset.kgo;
+      if (a === 'ends') { S.statsTab = 'mine'; S.scrollTo = 'card-endings'; return go('stats'); }
+      S.filter.q = ''; S.filter.chip = a === 'gifts' ? 'gift' : 'all';
+      if (a === 'gifts') { S.scrollTo = 'grid'; return viewList(); }
+      $$('#chips .chip').forEach(c => c.classList.toggle('on', c.dataset.c === 'all')); $('#q').value = '';
+      if (S.repaint) S.repaint();
+      $('#grid').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+    k.onclick = run; k.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); run(); } };
+  });
   if (T.length) {
     const paint = () => {
       const q = S.filter.q.replace(/\D/g, '');
@@ -881,7 +894,7 @@ async function viewStats() {
     body = m.n ? `<div class="bento">${kpi('cards', 'Décimos', m.n, '', 'g')}${kpi('wallet', 'Jugado', eur.format(m.total), '', 'y')}${kpi('sparkles', 'Importe medio', eur.format(sm.avg), 'por décimo', 'b')}${kpi('pin', 'Provincias', sm.provs, 'distintas', 'r')}</div>
       <div class="masonry" style="margin-top:14px">
         <div class="card"><h2>${ic('gift')}Cómo juegas</h2><div class="donuts">${donut(pct(sm.gifts, sm.n), 'Regalados', 'var(--accent)')}${donut(pct(sm.shared, sm.n), 'Compartidos', 'var(--gold)')}</div></div>
-        <div class="card"><h2>${ic('hash')}Tus terminaciones</h2>${heat(m.endings)}</div>
+        <div class="card" id="card-endings"><h2>${ic('hash')}Tus terminaciones</h2>${heat(m.endings)}</div>
         ${m.provinces.length ? `<div class="card"><h2>${ic('pin')}Dónde has comprado</h2>${bars(m.provinces)}</div>` : ''}</div>`
       : `<div class="card empty">${emptyArt()}<b>Todavía no hay estadísticas de ${S.year}</b><p>Añade algún décimo para verlas aquí.</p></div>`;
   } else if (!c.visible) {
