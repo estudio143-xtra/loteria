@@ -201,7 +201,7 @@ function shell(title, sub, inner, { year = false } = {}) {
   const pill = year ? `<button class="yearpill" id="yp" data-value="${S.year}" aria-haspopup="listbox" aria-expanded="false" aria-label="Cambiar de año">${ic('calendar')}${S.year}${ic('chevron')}</button>` : '';
   $app.innerHTML = `<div class="layout">
     <aside class="side">
-      <div class="brand" aria-label="Mis décimos">${logoSvg()}</div>
+      <div class="brand"><b>¡Suerte!</b></div>
       <button class="btn" data-tab="add" style="margin-bottom:10px">${ic('plus')} Añadir décimo</button>
       ${NAV.map(([k, i, l]) => `<button class="navbtn ${S.tab === k ? 'on' : ''}" data-tab="${k}">${ic(i)}${l}</button>`).join('')}
       <div class="grow"></div><div class="who">${esc(S.user?.email || '')}</div>
@@ -266,7 +266,7 @@ function viewLogin() {
   const L = S.login, reg = L.mode === 'register';
   $app.innerHTML = `<div class="auth">
     <section class="auth-hero">
-      <div class="lg">${logoSvg()}</div>
+      <div class="lg">¡Suerte!</div>
       <h1>Tus décimos de Navidad, siempre a mano</h1>
       <p>Guárdalos con una foto o a mano, descubre curiosidades de tus números y compara tu jugada año tras año.</p>
       ${decimoHtml({ number: '22122', series: '012', fraction: '3', amount: 5, draw_year: S.activeYear }, { static: true })}

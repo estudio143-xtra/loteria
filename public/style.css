@@ -580,3 +580,6 @@ dialog.sheet[open]::backdrop{animation:fadeIn .3s}
 .brand .logo-svg path:nth-of-type(n+2){transition:transform .5s var(--spring)}
 .auth-hero .lg .logo-svg{width:130px}
 .logo-svg{width:158px;margin-left:-4px}.auth-hero .lg .logo-svg{width:170px}
+
+@media (min-width:900px){.brand b{display:block;font-size:1.9rem;font-weight:850;letter-spacing:-.045em;color:var(--accent);line-height:1;padding:6px 0 4px}}
+.auth-hero .lg{font-size:1.9rem;font-weight:850;letter-spacing:-.045em;color:#fff}
